@@ -1,0 +1,26 @@
+# Public server. Caddy serves HTTPS and the app is not published on port 3000.
+# Docker Compose 2.24 or newer:
+#   cp Caddyfile.example Caddyfile
+#   SITE_ADDRESS=board.example.com docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --build
+services:
+  app:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,5 @@
+services:
+  db:
+    ports:
+      # 5432 is left for a PostgreSQL install already running on the host.
+      - "5433:5432"

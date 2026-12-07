@@ -1,0 +1,9 @@
+node_modules
+.next
+.git
+data
+src/generated
+coverage
+tests
+.env
+*.md

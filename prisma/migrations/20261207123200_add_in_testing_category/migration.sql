@@ -1,0 +1,1 @@
+ALTER TYPE "StatusCategory" ADD VALUE 'IN_TESTING';
