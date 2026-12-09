@@ -38,7 +38,10 @@ export function BacklogPanel({
   const completed = sprints.filter((sprint) => sprint.state === "COMPLETED");
   const plannedWork = issues.filter((issue) => issue.type !== "SUBTASK");
   const backlog = plannedWork.filter((issue) => !issue.sprintId);
-  const destinations = [{ id: "backlog", name: "Backlog" }, ...planned.map((sprint) => ({ id: sprint.id, name: sprint.name }))];
+  const activeChoice = active ? [{ id: active.id, name: `${active.name} (active)` }] : [];
+  const plannedChoices = planned.map((sprint) => ({ id: sprint.id, name: sprint.name }));
+  const openChoices = [...activeChoice, ...plannedChoices];
+  const destinations = [{ id: "backlog", name: "Backlog" }, ...plannedChoices];
 
   return (
     <div className="mt-6 grid gap-4">
@@ -56,8 +59,16 @@ export function BacklogPanel({
               Open board
             </Link>
           </div>
-          <IssueList projectKey={projectKey} issues={plannedWork.filter((issue) => issue.sprintId === active.id)} />
-          {canEdit ? <CompleteSprint sprintId={active.id} destinations={destinations.filter((item) => item.id !== active.id)} /> : null}
+          <IssueGroup
+            title="Issues"
+            count={plannedWork.filter((issue) => issue.sprintId === active.id).length}
+            projectKey={projectKey}
+            issues={plannedWork.filter((issue) => issue.sprintId === active.id)}
+            canEdit={canEdit}
+            choices={[{ id: "", name: "Backlog" }, ...plannedChoices]}
+            plain
+          />
+          {canEdit ? <CompleteSprint sprintId={active.id} destinations={destinations} /> : null}
         </section>
       ) : null}
       <IssueGroup
@@ -66,7 +77,7 @@ export function BacklogPanel({
         projectKey={projectKey}
         issues={backlog}
         canEdit={canEdit}
-        choices={planned.map((sprint) => ({ id: sprint.id, name: sprint.name }))}
+        choices={openChoices}
       />
       {planned.map((sprint) => (
         <section key={sprint.id} className={`${cardClass} p-5 sm:p-6`}>
@@ -84,7 +95,11 @@ export function BacklogPanel({
             projectKey={projectKey}
             issues={plannedWork.filter((issue) => issue.sprintId === sprint.id)}
             canEdit={canEdit}
-            choices={[{ id: "", name: "Backlog" }, ...planned.filter((item) => item.id !== sprint.id).map((item) => ({ id: item.id, name: item.name }))]}
+            choices={[
+              { id: "", name: "Backlog" },
+              ...activeChoice,
+              ...planned.filter((item) => item.id !== sprint.id).map((item) => ({ id: item.id, name: item.name })),
+            ]}
             plain
           />
         </section>

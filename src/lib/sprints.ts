@@ -121,7 +121,7 @@ export async function completeSprint(db: PrismaClient, actor: Actor, sprintId: s
     select: { id: true },
   });
   let nextSprintId: string | null = null;
-  let destinationName = "None";
+  let destinationName = "Backlog";
 
   if (unfinished.length > 0 && input.destination !== "backlog") {
     const next = await db.sprint.findFirst({
