@@ -1,12 +1,11 @@
 import { Fragment, Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { AccountFrame, PageHeading, PageLoading, SignedOut } from "@/components/account-frame";
+import { PageHeading, PageLoading } from "@/components/account-frame";
 import { DashboardHome } from "@/components/dashboard-home";
 import { cardClass, inputClass, linkClass, primaryButtonClass, selectClass } from "@/components/screen";
 import { requireCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
-import { AuthError } from "@/lib/errors";
 import {
   dashboardPageSize,
   listDashboardTasks,
@@ -16,6 +15,7 @@ import {
 } from "@/lib/dashboard-tasks";
 import { loadDashboardHome } from "@/lib/dashboard-home";
 import { formatWhen } from "@/lib/format";
+import { priorityLabel, typeLabel } from "@/lib/issue-labels";
 import { listMyWork } from "@/lib/my-work";
 import { canViewWorkspace } from "@/lib/permissions";
 import { listProjects } from "@/lib/projects";
@@ -52,7 +52,7 @@ type DashboardQuery = {
 
 export default function DashboardPage({ searchParams }: { searchParams: Promise<DashboardQuery> }) {
   return (
-    <Suspense fallback={<PageLoading label="Loading dashboard…" current="dashboard" shape="dashboard" />}>
+    <Suspense fallback={<PageLoading label="Loading dashboard…" shape="dashboard" />}>
       <DashboardPanel searchParams={searchParams} />
     </Suspense>
   );
@@ -64,23 +64,7 @@ async function DashboardPanel({ searchParams }: { searchParams: Promise<Dashboar
   const requested = Number(query.page);
   const page = Number.isInteger(requested) && requested > 0 ? requested : 1;
 
-  let actor: Awaited<ReturnType<typeof requireCurrentUser>>;
-
-  try {
-    actor = await requireCurrentUser();
-  } catch (error) {
-    if (error instanceof AuthError) {
-      return (
-        <SignedOut
-          label="Dashboard"
-          title="You are not signed in"
-          lede="Sign in to see your workspace."
-        />
-      );
-    }
-
-    throw error;
-  }
+  const actor = await requireCurrentUser();
 
   const allowed = canViewWorkspace(actor.role);
   const db = getPrisma();
@@ -89,13 +73,13 @@ async function DashboardPanel({ searchParams }: { searchParams: Promise<Dashboar
     const home = allowed ? await loadDashboardHome(db, actor, query.tasks) : null;
 
     return (
-      <AccountFrame nav current="dashboard" user={{ name: actor.name, email: actor.email }}>
+      <>
         {home ? (
           <DashboardHome name={actor.name} home={home} />
         ) : (
           <p className="text-sm text-slate">You cannot view this workspace.</p>
         )}
-      </AccountFrame>
+      </>
     );
   }
   const emptyTasks = {
@@ -108,6 +92,7 @@ async function DashboardPanel({ searchParams }: { searchParams: Promise<Dashboar
     dir: "desc" as const,
     q: "",
     teamId: "",
+    filterTeamName: "",
     projectId: "",
     status: "",
     assigneeId: "",
@@ -147,6 +132,7 @@ async function DashboardPanel({ searchParams }: { searchParams: Promise<Dashboar
     dir,
     q,
     teamId,
+    filterTeamName,
     projectId,
     status,
     assigneeId,
@@ -163,16 +149,21 @@ async function DashboardPanel({ searchParams }: { searchParams: Promise<Dashboar
   const teamCount = new Set(activeProjects.map((project) => project.teamName).filter(Boolean)).size;
   const filters = { q, teamId, projectId, status, assigneeId, priority, group };
   const filtered = Boolean(q || teamId || projectId || status || assigneeId || priority || group);
+  const showWorkPanel = hasWork || filtered;
+  const teamEmpty = Boolean(filterTeamName) && total === 0 && !q && !projectId && !status && !assigneeId && !priority;
 
   return (
-    <AccountFrame nav current="dashboard" user={{ name: actor.name, email: actor.email }}>
+    <>
       <Link href="/dashboard" className={`${linkClass} text-sm`}>
         Dashboard
       </Link>
-      <PageHeading title={actor.workspaceName} />
+      <PageHeading title={filterTeamName || actor.workspaceName} />
       <p className="mt-2 text-base text-slate">
-        {activeProjects.length} {activeProjects.length === 1 ? "project" : "projects"} across {teamCount}{" "}
-        {teamCount === 1 ? "team" : "teams"}
+        {filterTeamName
+          ? "Work from projects tagged with this team. Being on the team does not open a project by itself."
+          : `${activeProjects.length} ${activeProjects.length === 1 ? "project" : "projects"} across ${teamCount} ${
+              teamCount === 1 ? "team" : "teams"
+            }`}
       </p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Open work" value={summary.open} detail="Not finished" />
@@ -182,12 +173,12 @@ async function DashboardPanel({ searchParams }: { searchParams: Promise<Dashboar
       </div>
       <section className={`${cardClass} mt-4 p-5 sm:p-6`}>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-lg font-semibold">Work</h2>
+          <h2 className="text-lg font-semibold">{filterTeamName ? `${filterTeamName} work` : "Work"}</h2>
           <p className="text-sm text-slate">
             {total === 0 ? "0" : `${(currentPage - 1) * dashboardPageSize + 1}–${Math.min(currentPage * dashboardPageSize, total)}`} of {total}
           </p>
         </div>
-        {hasWork ? (
+        {showWorkPanel ? (
           <form
             key={`${q}|${teamId}|${projectId}|${status}|${assigneeId}|${priority}|${group}|${sort}|${dir}`}
             method="get"
@@ -266,7 +257,7 @@ async function DashboardPanel({ searchParams }: { searchParams: Promise<Dashboar
         ) : (
           <p className="mt-4 text-sm text-slate">No work yet.</p>
         )}
-        {hasWork ? (
+        {showWorkPanel ? (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[1100px] border-separate border-spacing-0 text-left text-sm">
               <thead>
@@ -301,7 +292,17 @@ async function DashboardPanel({ searchParams }: { searchParams: Promise<Dashboar
                 {tasks.length === 0 ? (
                   <tr>
                     <td className="px-3 py-4 text-slate" colSpan={taskColumns.length}>
-                      No work matches these filters.
+                      {teamEmpty ? (
+                        <>
+                          No projects are tagged with {filterTeamName}. Assign a project to this team in{" "}
+                          <Link href="/projects" className={linkClass}>
+                            project settings
+                          </Link>
+                          . Team membership alone does not open project work.
+                        </>
+                      ) : (
+                        "No work matches these filters."
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -373,7 +374,7 @@ async function DashboardPanel({ searchParams }: { searchParams: Promise<Dashboar
           </nav>
         ) : null}
       </section>
-    </AccountFrame>
+    </>
   );
 }
 
@@ -542,38 +543,6 @@ function Stat({
       {body}
     </Link>
   );
-}
-
-function typeLabel(type: string) {
-  if (type === "BUG") {
-    return "Bug";
-  }
-
-  if (type === "STORY") {
-    return "Story";
-  }
-
-  if (type === "EPIC") {
-    return "Epic";
-  }
-
-  if (type === "SUBTASK") {
-    return "Subtask";
-  }
-
-  return "Task";
-}
-
-function priorityLabel(priority: string) {
-  if (priority === "HIGH") {
-    return "High";
-  }
-
-  if (priority === "LOW") {
-    return "Low";
-  }
-
-  return "Medium";
 }
 
 function statusPill(category: string) {

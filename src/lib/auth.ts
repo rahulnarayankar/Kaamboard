@@ -1,10 +1,12 @@
 import bcrypt from "bcrypt";
-import { cookies } from "next/headers";
+import { cache } from "react";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { AuthError, isUniqueViolation } from "@/lib/errors";
 import type { LoginInput, RegisterInput } from "@/lib/validation";
 import { readEnv } from "@/lib/env";
-import { canRegister } from "@/lib/permissions";
+import { canRegister, canViewWorkspace, type WorkspaceRole } from "@/lib/permissions";
 import {
   SESSION_TTL_MS,
   createSessionToken,
@@ -13,12 +15,21 @@ import {
 
 export const SESSION_COOKIE = "kaamboard_session";
 
+export type Actor = {
+  id: string;
+  name: string;
+  email: string;
+  role: WorkspaceRole;
+  workspaceId: string;
+  workspaceName: string;
+};
+
 type AccountRecord = {
   id: string;
   name: string;
   email: string;
   memberships: {
-    role: "OWNER" | "MEMBER";
+    role: WorkspaceRole;
     workspace: { id: string; name: string };
   }[];
 };
@@ -49,10 +60,27 @@ export function toPublicUser(user: AccountRecord) {
   };
 }
 
-export async function requireCurrentUser() {
+/** Only allow same-origin relative paths for post-login redirects. */
+export function safeNextPath(value: string | null | undefined, fallback = "/dashboard") {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) {
+    return fallback;
+  }
+
+  if (value === "/login" || value.startsWith("/login?") || value === "/register" || value.startsWith("/register?")) {
+    return fallback;
+  }
+
+  return value;
+}
+
+export async function requireCurrentUser(): Promise<Actor> {
   const user = await getCurrentUser();
 
   if (!user?.role || !user.workspaceId || !user.workspaceName) {
+    throw new AuthError("Sign in to continue.", 401);
+  }
+
+  if (!canViewWorkspace(user.role)) {
     throw new AuthError("Sign in to continue.", 401);
   }
 
@@ -64,6 +92,22 @@ export async function requireCurrentUser() {
     workspaceId: user.workspaceId,
     workspaceName: user.workspaceName,
   };
+}
+
+/** Workspace shell gate: one redirect instead of per-page SignedOut panels. */
+export async function requireWorkspaceActor(): Promise<Actor> {
+  try {
+    return await requireCurrentUser();
+  } catch (error) {
+    if (error instanceof AuthError && error.status === 401) {
+      const headerStore = await headers();
+      const path = headerStore.get("x-kaamboard-pathname");
+      const next = safeNextPath(path);
+      redirect(`/login?next=${encodeURIComponent(next)}`);
+    }
+
+    throw error;
+  }
 }
 
 export async function openSession(db: PrismaClient, userId: string) {
@@ -188,7 +232,7 @@ export async function clearSessionCookie() {
   });
 }
 
-export async function getCurrentUser() {
+async function readCurrentUser() {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
 
@@ -208,12 +252,15 @@ export async function getCurrentUser() {
   }
 
   if (session.expiresAt <= new Date()) {
-    await db.session.delete({ where: { id: session.id } });
+    await db.session.deleteMany({ where: { id: session.id } });
     return null;
   }
 
   return toPublicUser(session.user);
 }
+
+/** Request-scoped session lookup — dedupes layout + page + nested layouts. */
+export const getCurrentUser = cache(readCurrentUser);
 
 export async function deleteCurrentSession() {
   const cookieStore = await cookies();

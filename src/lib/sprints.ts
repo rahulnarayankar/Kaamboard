@@ -1,10 +1,8 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { requireCurrentUser } from "@/lib/auth";
-import { AuthError } from "@/lib/errors";
-import { canEditIssues, canReadProject, type ProjectRole } from "@/lib/permissions";
+import { requireProjectRole, requireSprintEditor } from "@/lib/access";
+import type { Actor } from "@/lib/auth";
+import { AuthError, isUniqueViolation } from "@/lib/errors";
 import type { CompleteSprintInput, CreateSprintInput } from "@/lib/validation";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 function dateOnly(value: Date) {
   return value.toISOString().slice(0, 10);
@@ -12,26 +10,6 @@ function dateOnly(value: Date) {
 
 function dateValue(value: string) {
   return new Date(`${value}T00:00:00.000Z`);
-}
-
-async function projectRole(db: PrismaClient, actor: Actor, projectId: string) {
-  const project = await db.project.findFirst({
-    where: { id: projectId, workspaceId: actor.workspaceId, members: { some: { userId: actor.id } } },
-    include: { members: { where: { userId: actor.id }, select: { role: true } } },
-  });
-  const role = project?.members[0]?.role ?? null;
-
-  if (!project || !canReadProject(role)) {
-    throw new AuthError("That project was not found.", 404);
-  }
-
-  return role as ProjectRole;
-}
-
-function requireEditor(role: ProjectRole) {
-  if (!canEditIssues(role)) {
-    throw new AuthError("You cannot change sprints in this project.", 403);
-  }
 }
 
 function present(sprint: {
@@ -55,7 +33,7 @@ function present(sprint: {
 }
 
 export async function listSprints(db: PrismaClient, actor: Actor, projectId: string) {
-  await projectRole(db, actor, projectId);
+  await requireProjectRole(db, actor, projectId);
   const sprints = await db.sprint.findMany({
     where: { projectId },
     orderBy: [{ state: "asc" }, { startsOn: "asc" }, { name: "asc" }],
@@ -65,7 +43,7 @@ export async function listSprints(db: PrismaClient, actor: Actor, projectId: str
 }
 
 export async function createSprint(db: PrismaClient, actor: Actor, projectId: string, input: CreateSprintInput) {
-  requireEditor(await projectRole(db, actor, projectId));
+  requireSprintEditor(await requireProjectRole(db, actor, projectId));
   const sprint = await db.sprint.create({
     data: {
       projectId,
@@ -86,20 +64,43 @@ export async function startSprint(db: PrismaClient, actor: Actor, sprintId: stri
     throw new AuthError("That sprint was not found.", 404);
   }
 
-  requireEditor(await projectRole(db, actor, sprint.projectId));
+  requireSprintEditor(await requireProjectRole(db, actor, sprint.projectId));
 
   if (sprint.state !== "PLANNED") {
     throw new AuthError("Only a planned sprint can be started.", 400);
   }
 
-  const active = await db.sprint.findFirst({ where: { projectId: sprint.projectId, state: "ACTIVE" } });
+  try {
+    const started = await db.$transaction(async (tx) => {
+      const active = await tx.sprint.findFirst({
+        where: { projectId: sprint.projectId, state: "ACTIVE" },
+        select: { id: true },
+      });
 
-  if (active) {
-    throw new AuthError("Finish the active sprint before starting another.", 400);
+      if (active) {
+        throw new AuthError("Finish the active sprint before starting another.", 400);
+      }
+
+      const updated = await tx.sprint.updateMany({
+        where: { id: sprint.id, state: "PLANNED" },
+        data: { state: "ACTIVE" },
+      });
+
+      if (updated.count === 0) {
+        throw new AuthError("Only a planned sprint can be started.", 400);
+      }
+
+      return tx.sprint.findUniqueOrThrow({ where: { id: sprint.id } });
+    });
+
+    return present(started);
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new AuthError("Finish the active sprint before starting another.", 400);
+    }
+
+    throw error;
   }
-
-  const started = await db.sprint.update({ where: { id: sprint.id }, data: { state: "ACTIVE" } });
-  return present(started);
 }
 
 export async function completeSprint(db: PrismaClient, actor: Actor, sprintId: string, input: CompleteSprintInput) {
@@ -109,7 +110,7 @@ export async function completeSprint(db: PrismaClient, actor: Actor, sprintId: s
     throw new AuthError("That sprint was not found.", 404);
   }
 
-  requireEditor(await projectRole(db, actor, sprint.projectId));
+  requireSprintEditor(await requireProjectRole(db, actor, sprint.projectId));
 
   if (sprint.state !== "ACTIVE") {
     throw new AuthError("Only the active sprint can be completed.", 400);

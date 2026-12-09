@@ -1,9 +1,16 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import {
+  assertProjectAssignee,
+  projectMemberWhere,
+  requireIssueEditor,
+  requireProjectRole,
+  visibleProjectWhere,
+} from "@/lib/access";
 import { recordActivity, recordDifferences, wordLabel } from "@/lib/activity";
-import type { requireCurrentUser } from "@/lib/auth";
+import type { Actor } from "@/lib/auth";
 import { AuthError } from "@/lib/errors";
 import { notifyMentions } from "@/lib/notifications";
-import { canEditIssues, canReadProject, type ProjectRole } from "@/lib/permissions";
+import { canReadProject, type ProjectRole } from "@/lib/permissions";
 import {
   contentDisposition,
   maxUploadBytes,
@@ -13,8 +20,6 @@ import {
   saveStoredFile,
 } from "@/lib/storage";
 import type { CommentInput, CreateIssueInput, MoveIssueInput, UpdateIssueInput } from "@/lib/validation";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 const personSelect = { select: { id: true, name: true, email: true } } as const;
 
@@ -114,12 +119,9 @@ async function placeIssue(
 }
 
 async function projectAccess(db: PrismaClient, actor: Actor, projectId: string) {
-  const project = await db.project.findFirst({
-    where: {
-      id: projectId,
-      workspaceId: actor.workspaceId,
-      members: { some: { userId: actor.id } },
-    },
+  const role = await requireProjectRole(db, actor, projectId);
+  const project = await db.project.findFirstOrThrow({
+    where: projectMemberWhere(actor, projectId),
     include: {
       team: { select: { name: true } },
       members: {
@@ -129,20 +131,15 @@ async function projectAccess(db: PrismaClient, actor: Actor, projectId: string) 
       statuses: { orderBy: { position: "asc" } },
     },
   });
-  const role = project?.members.find((member) => member.userId === actor.id)?.role ?? null;
 
-  if (!project || !canReadProject(role)) {
-    throw new AuthError("That project was not found.", 404);
-  }
-
-  return { project, role: role as ProjectRole };
+  return { project, role };
 }
 
 async function visibleIssue(db: PrismaClient, actor: Actor, issueId: string) {
   const issue = await db.issue.findFirst({
     where: {
       id: issueId,
-      project: { workspaceId: actor.workspaceId, members: { some: { userId: actor.id } } },
+      project: visibleProjectWhere(actor),
     },
     include: {
       project: { include: { members: { where: { userId: actor.id }, select: { role: true } } } },
@@ -156,26 +153,6 @@ async function visibleIssue(db: PrismaClient, actor: Actor, issueId: string) {
   }
 
   return { issue, role: role as ProjectRole };
-}
-
-async function assertMember(db: PrismaClient, projectId: string, userId: string | null | undefined) {
-  if (!userId) {
-    return;
-  }
-
-  const member = await db.projectMember.findUnique({
-    where: { projectId_userId: { projectId, userId } },
-  });
-
-  if (!member) {
-    throw new AuthError("The assignee must be a member of this project.", 400);
-  }
-}
-
-function requireEditor(role: ProjectRole) {
-  if (!canEditIssues(role)) {
-    throw new AuthError("You cannot change issues in this project.", 403);
-  }
 }
 
 export async function listIssues(db: PrismaClient, actor: Actor, projectId: string) {
@@ -231,8 +208,8 @@ export async function listIssues(db: PrismaClient, actor: Actor, projectId: stri
 
 export async function createIssue(db: PrismaClient, actor: Actor, projectId: string, input: CreateIssueInput) {
   const { role } = await projectAccess(db, actor, projectId);
-  requireEditor(role);
-  await assertMember(db, projectId, input.assigneeId);
+  requireIssueEditor(role);
+  await assertProjectAssignee(db, projectId, input.assigneeId);
   const type = input.type ?? "TASK";
   const placed = await placeIssue(db, projectId, null, type, input.parentId ?? null);
 
@@ -401,8 +378,8 @@ export async function getIssueById(db: PrismaClient, actor: Actor, issueId: stri
 
 export async function updateIssue(db: PrismaClient, actor: Actor, issueId: string, input: UpdateIssueInput) {
   const { issue, role } = await visibleIssue(db, actor, issueId);
-  requireEditor(role);
-  await assertMember(db, issue.projectId, input.assigneeId);
+  requireIssueEditor(role);
+  await assertProjectAssignee(db, issue.projectId, input.assigneeId);
 
   let statusId = input.statusId;
   let position = issue.position;
@@ -535,7 +512,7 @@ export async function updateIssue(db: PrismaClient, actor: Actor, issueId: strin
 
 export async function moveIssue(db: PrismaClient, actor: Actor, issueId: string, input: MoveIssueInput) {
   const { issue, role } = await visibleIssue(db, actor, issueId);
-  requireEditor(role);
+  requireIssueEditor(role);
   const status = await db.status.findFirst({ where: { id: input.statusId, projectId: issue.projectId } });
 
   if (!status) {
@@ -595,7 +572,7 @@ export async function moveIssue(db: PrismaClient, actor: Actor, issueId: string,
 
 export async function deleteIssue(db: PrismaClient, actor: Actor, issueId: string) {
   const { issue, role } = await visibleIssue(db, actor, issueId);
-  requireEditor(role);
+  requireIssueEditor(role);
   const subtasks = await db.issue.findMany({
     where: { parentId: issue.id, type: "SUBTASK" },
     include: { attachments: true },
@@ -613,7 +590,7 @@ export async function deleteIssue(db: PrismaClient, actor: Actor, issueId: strin
 
 export async function addComment(db: PrismaClient, actor: Actor, issueId: string, input: CommentInput) {
   const { issue, role } = await visibleIssue(db, actor, issueId);
-  requireEditor(role);
+  requireIssueEditor(role);
   const comment = await db.comment.create({
     data: { issueId: issue.id, authorId: actor.id, body: input.body },
     include: { author: personSelect },
@@ -653,7 +630,7 @@ export async function addAttachment(
   file: { filename: string; bytes: Buffer; contentType: string },
 ) {
   const { issue, role } = await visibleIssue(db, actor, issueId);
-  requireEditor(role);
+  requireIssueEditor(role);
 
   if (file.bytes.length === 0) {
     throw new AuthError("Choose a file.", 400);

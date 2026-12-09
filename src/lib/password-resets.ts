@@ -1,15 +1,13 @@
 import bcrypt from "bcrypt";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { appLink } from "@/lib/app-link";
-import type { requireCurrentUser } from "@/lib/auth";
+import type { Actor } from "@/lib/auth";
 import { AuthError } from "@/lib/errors";
 import { canCreatePasswordReset, canUseOneTimeLink } from "@/lib/permissions";
 import { createSessionToken, hashSessionToken } from "@/lib/session-token";
 import type { CompleteResetInput, PasswordResetInput } from "@/lib/validation";
 
 const RESET_TTL_MS = 24 * 60 * 60 * 1000;
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 function resetMessage(link: { usedAt: Date | null; expiresAt: Date } | null, now: Date) {
   if (!link) {

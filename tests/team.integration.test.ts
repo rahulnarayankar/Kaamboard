@@ -8,7 +8,9 @@ import { createPrismaClient } from "@/lib/db";
 import { AuthError } from "@/lib/errors";
 import { acceptInvite, createInvite } from "@/lib/invites";
 import { completePasswordReset, createPasswordReset } from "@/lib/password-resets";
-import { addProjectMember, createProject, listProjects } from "@/lib/projects";
+import { listDashboardTasks } from "@/lib/dashboard-tasks";
+import { createIssue } from "@/lib/issues";
+import { addProjectMember, createProject, listProjects, updateProject } from "@/lib/projects";
 import { createTeam, deleteTeam, listTeams } from "@/lib/teams";
 import { emptyDatabase } from "./database";
 
@@ -152,6 +154,55 @@ describe("team and projects", () => {
     await expect(deleteTeam(db, memberActor(miles.user), team.id)).rejects.toMatchObject({ status: 403 });
     await deleteTeam(db, owner, team.id);
     expect(await listTeams(db, owner)).toEqual([]);
+  });
+
+  it("keeps team filter empty until a project is tagged, without granting project access", async () => {
+    await emptyDatabase(db);
+    const ada = await registerAccount(db, {
+      name: "Ada Lovelace",
+      email: "ada@example.com",
+      password: "password123",
+      workspaceName: "Analytical Engines",
+    });
+    const owner = {
+      id: ada.user.id,
+      name: ada.user.name,
+      email: ada.user.email,
+      role: "OWNER" as const,
+      workspaceId: ada.user.workspaceId ?? "",
+      workspaceName: ada.user.workspaceName ?? "",
+    };
+    const web = await createProject(db, owner, { name: "Website", key: "WEB" });
+    await createIssue(db, owner, web.id, { title: "Homepage" });
+    const invite = await createInvite(db, owner, { email: "grace@example.com" });
+    const token = new URL(invite.url).pathname.split("/").pop() ?? "";
+    const grace = await acceptInvite(db, { token, name: "Grace Hopper", password: "password123" }, null);
+    const graceActor = memberActor(grace.user);
+    await addProjectMember(db, owner, web.id, { userId: grace.user.id, role: "MEMBER" });
+
+    const marketing = await createTeam(db, graceActor, { name: "Marketing Team" });
+    const untagged = await listDashboardTasks(db, graceActor, { teamId: marketing.id });
+    expect(untagged.filterTeamName).toBe("Marketing Team");
+    expect(untagged.teamId).toBe(marketing.id);
+    expect(untagged.total).toBe(0);
+    expect(untagged.tasks).toEqual([]);
+    expect(untagged.teams.map((team) => team.name)).toContain("Marketing Team");
+
+    const allWork = await listDashboardTasks(db, graceActor, {});
+    expect(allWork.total).toBeGreaterThan(0);
+
+    await updateProject(db, owner, web.id, { teamId: marketing.id });
+    const tagged = await listDashboardTasks(db, graceActor, { teamId: marketing.id });
+    expect(tagged.total).toBeGreaterThan(0);
+    expect(tagged.tasks.every((task) => task.projectId === web.id)).toBe(true);
+
+    const milesInvite = await createInvite(db, owner, { email: "miles@example.com" });
+    const milesToken = new URL(milesInvite.url).pathname.split("/").pop() ?? "";
+    const miles = await acceptInvite(db, { token: milesToken, name: "Miles Davis", password: "password123" }, null);
+    await createTeam(db, owner, { name: "Sales", memberIds: [miles.user.id] });
+    expect(await listProjects(db, memberActor(miles.user))).toEqual([]);
+    const milesView = await listDashboardTasks(db, memberActor(miles.user), {});
+    expect(milesView.total).toBe(0);
   });
 });
 

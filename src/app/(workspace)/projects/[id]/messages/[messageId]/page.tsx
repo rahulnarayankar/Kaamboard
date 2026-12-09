@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { AccountFrame, PageHeading, PageLoading, SignedOut } from "@/components/account-frame";
+import { PageHeading, PageLoading } from "@/components/account-frame";
 import { MessageComments } from "@/components/message-comments";
 import { ProjectNav } from "@/components/project-nav";
 import { cardClass } from "@/components/screen";
@@ -28,17 +28,7 @@ async function MessagePanel({ params }: { params: Promise<{ id: string; messageI
   await connection();
   const { messageId } = await params;
 
-  let actor: Awaited<ReturnType<typeof requireCurrentUser>>;
-
-  try {
-    actor = await requireCurrentUser();
-  } catch (error) {
-    if (error instanceof AuthError) {
-      return <SignedOut label="Message" title="You are not signed in" lede="Sign in to read this message." />;
-    }
-
-    throw error;
-  }
+  const actor = await requireCurrentUser();
 
   let result: Awaited<ReturnType<typeof getMessage>>;
 
@@ -47,7 +37,7 @@ async function MessagePanel({ params }: { params: Promise<{ id: string; messageI
   } catch (error) {
     if (error instanceof AuthError && error.status === 404) {
       return (
-        <AccountFrame nav current="projects" user={{ name: actor.name, email: actor.email }}>
+        <>
           <p className="text-sm font-medium text-slate">Message</p>
           <section className={`${cardClass} mt-4 p-6 sm:p-8`}>
             <h1 className="text-2xl font-semibold tracking-tight">Message not found</h1>
@@ -56,7 +46,7 @@ async function MessagePanel({ params }: { params: Promise<{ id: string; messageI
               Back to projects
             </Link>
           </section>
-        </AccountFrame>
+        </>
       );
     }
 
@@ -66,7 +56,7 @@ async function MessagePanel({ params }: { params: Promise<{ id: string; messageI
   const { message } = result;
 
   return (
-    <AccountFrame nav current="projects" user={{ name: actor.name, email: actor.email }}>
+    <>
       <PageHeading title={message.title} action={<ProjectNav projectId={result.project.id} current="messages" />} />
       <section className={`${cardClass} mt-6 p-6 sm:p-8`}>
         <p className="text-sm text-slate">
@@ -80,6 +70,6 @@ async function MessagePanel({ params }: { params: Promise<{ id: string; messageI
         <h2 className="text-lg font-semibold">Comments</h2>
         <MessageComments messageId={message.id} canPost={canPostMessages(result.role)} comments={message.comments} />
       </section>
-    </AccountFrame>
+    </>
   );
 }

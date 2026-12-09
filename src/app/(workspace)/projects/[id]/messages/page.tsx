@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { AccountFrame, PageHeading, PageLoading, SignedOut } from "@/components/account-frame";
+import { PageHeading, PageLoading } from "@/components/account-frame";
 import { MessageForm } from "@/components/message-form";
 import { ProjectLinks } from "@/components/project-links";
 import { ProjectNav } from "@/components/project-nav";
@@ -29,17 +29,7 @@ async function MessagesPanel({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
 
-  let actor: Awaited<ReturnType<typeof requireCurrentUser>>;
-
-  try {
-    actor = await requireCurrentUser();
-  } catch (error) {
-    if (error instanceof AuthError) {
-      return <SignedOut label="Messages" title="You are not signed in" lede="Sign in to read messages." />;
-    }
-
-    throw error;
-  }
+  const actor = await requireCurrentUser();
 
   let result: Awaited<ReturnType<typeof listMessages>>;
 
@@ -48,7 +38,7 @@ async function MessagesPanel({ params }: { params: Promise<{ id: string }> }) {
   } catch (error) {
     if (error instanceof AuthError && error.status === 404) {
       return (
-        <AccountFrame nav current="projects" user={{ name: actor.name, email: actor.email }}>
+        <>
           <p className="text-sm font-medium text-slate">Messages</p>
           <section className={`${cardClass} mt-4 p-6 sm:p-8`}>
             <h1 className="text-2xl font-semibold tracking-tight">Project not found</h1>
@@ -57,7 +47,7 @@ async function MessagesPanel({ params }: { params: Promise<{ id: string }> }) {
               Back to projects
             </Link>
           </section>
-        </AccountFrame>
+        </>
       );
     }
 
@@ -65,7 +55,7 @@ async function MessagesPanel({ params }: { params: Promise<{ id: string }> }) {
   }
 
   return (
-    <AccountFrame nav current="projects" user={{ name: actor.name, email: actor.email }}>
+    <>
       <PageHeading title={result.project.name} action={<ProjectNav projectId={result.project.id} current="messages" />} />
       <ProjectLinks figmaUrl={result.project.figmaUrl} teamName={result.project.teamName} />
       {canPostMessages(result.role) ? (
@@ -94,6 +84,6 @@ async function MessagesPanel({ params }: { params: Promise<{ id: string }> }) {
           ))}
         </ul>
       </section>
-    </AccountFrame>
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { canRegister } from "@/lib/permissions";
 import {
   assertLoginAllowed,
   clearLoginFailures,
+  clientAddress,
   loginRateKey,
   recordLoginFailure,
   resetLoginRateLimit,
@@ -82,17 +83,29 @@ describe("request origin", () => {
 });
 
 describe("login rate limit", () => {
-  it("blocks the sixth failure for the same address and email", () => {
+  it("blocks the sixth failure for the same address and email", async () => {
     const key = loginRateKey("127.0.0.1", "owner@example.com");
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      assertLoginAllowed(key);
-      recordLoginFailure(key);
+      await assertLoginAllowed(key);
+      await recordLoginFailure(key);
     }
 
-    expect(() => assertLoginAllowed(key)).toThrow(/Too many sign-in attempts/);
-    clearLoginFailures(key);
-    expect(() => assertLoginAllowed(key)).not.toThrow();
+    await expect(assertLoginAllowed(key)).rejects.toThrow(/Too many sign-in attempts/);
+    await clearLoginFailures(key);
+    await expect(assertLoginAllowed(key)).resolves.toBeUndefined();
+  });
+
+  it("ignores forwarded addresses unless TRUST_PROXY is enabled", () => {
+    const previous = process.env.TRUST_PROXY;
+    process.env.TRUST_PROXY = "";
+    const request = new Request("http://localhost:3000/api/auth/login", {
+      headers: { "x-forwarded-for": "203.0.113.9" },
+    });
+    expect(clientAddress(request)).toBe("direct");
+    process.env.TRUST_PROXY = "1";
+    expect(clientAddress(request)).toBe("203.0.113.9");
+    process.env.TRUST_PROXY = previous;
   });
 });
 

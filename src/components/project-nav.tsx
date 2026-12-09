@@ -3,7 +3,6 @@ import { headerButtonClass } from "@/components/screen";
 
 const links = [
   { id: "board", label: "Board", href: (id: string) => `/projects/${id}/board` },
-  { id: "issues", label: "Issues", href: (id: string) => `/projects/${id}/issues` },
   { id: "backlog", label: "Backlog", href: (id: string) => `/projects/${id}/backlog` },
   { id: "messages", label: "Messages", href: (id: string) => `/projects/${id}/messages` },
   { id: "settings", label: "Settings", href: (id: string) => `/projects/${id}/settings` },

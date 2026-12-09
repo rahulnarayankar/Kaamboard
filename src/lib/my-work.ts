@@ -1,7 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { requireCurrentUser } from "@/lib/auth";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
+import type { Actor } from "@/lib/auth";
 
 function dateOnly(value: Date | null) {
   return value ? value.toISOString().slice(0, 10) : null;

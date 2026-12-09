@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
+import { DialogCloseButton } from "@/components/dialog-close-button";
+import { IssueForm } from "@/components/issue-form";
 import { cardClass, primaryButtonClass, selectClass } from "@/components/screen";
+import { StatusCount } from "@/components/status-count";
 import { sendJson } from "@/lib/post-json";
 
 type Status = { id: string; name: string; category: string };
@@ -20,6 +23,8 @@ type Card = {
   statusId: string;
   assignee: { id: string; name: string } | null;
 };
+
+const dragType = "application/x-kaamboard-issue";
 
 export function IssueBoard({
   projectId,
@@ -43,6 +48,9 @@ export function IssueBoard({
   const [seen, setSeen] = useState(signature(issues));
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [overStatusId, setOverStatusId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const incoming = signature(issues);
 
   if (seen !== incoming) {
@@ -67,17 +75,32 @@ export function IssueBoard({
     if (!result.ok) {
       setItems(previous);
       setError(result.error);
-      return;
     }
 
     router.refresh();
+  }
+
+  function readDragId(event: DragEvent<HTMLElement>) {
+    return event.dataTransfer.getData(dragType) || event.dataTransfer.getData("text/plain");
+  }
+
+  function allowDrop(event: DragEvent<HTMLElement>, statusId: string) {
+    if (!canEdit || pending) {
+      return;
+    }
+
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setOverStatusId(statusId);
   }
 
   function onDrop(statusId: string, beforeId: string | null) {
     return (event: DragEvent<HTMLElement>) => {
       event.preventDefault();
       event.stopPropagation();
-      const issueId = event.dataTransfer.getData("text/plain");
+      setOverStatusId(null);
+      setDraggingId(null);
+      const issueId = readDragId(event);
 
       if (!issueId || issueId === beforeId) {
         return;
@@ -125,53 +148,89 @@ export function IssueBoard({
       <section className="mt-4 grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-4">
         {statuses.map((status) => {
           const cards = items.filter((item) => item.statusId === status.id && matches(item, filters));
+          const active = overStatusId === status.id;
 
           return (
             <div
               key={status.id}
-              className="flex flex-col rounded-2xl bg-ink/[0.04] p-3"
-              onDragOver={(event) => {
-                if (canEdit) {
-                  event.preventDefault();
+              className={`flex min-h-56 flex-col rounded-2xl p-3 ${
+                active ? "bg-teal/15 ring-2 ring-teal/40" : "bg-ink/[0.04]"
+              }`}
+              onDragOver={(event) => allowDrop(event, status.id)}
+              onDragLeave={() => {
+                if (overStatusId === status.id) {
+                  setOverStatusId(null);
                 }
               }}
               onDrop={canEdit ? onDrop(status.id, null) : undefined}
             >
-              <h2 className="text-base font-semibold">
-                {status.name}
-                <span className="ml-2 text-sm font-medium text-slate">{cards.length}</span>
+              <h2 className="flex items-center gap-2 text-base font-semibold">
+                <span className="min-w-0 truncate">{status.name}</span>
+                <StatusCount count={cards.length} category={status.category} unit="card" />
               </h2>
-              {cards.length === 0 ? <p className="mt-4 text-sm text-slate">Nothing here.</p> : null}
-              <ul className="mt-4 flex flex-col gap-3">
+              {cards.length === 0 && !(canEdit && status.category === "TODO") ? (
+                <p className="mt-4 text-sm text-slate">Nothing here.</p>
+              ) : null}
+              <ul className="mt-4 flex flex-1 flex-col gap-3">
                 {cards.map((issue) => (
                   <li
                     key={issue.id}
-                    draggable={canEdit}
+                    draggable={canEdit && !pending}
                     onDragStart={(event) => {
+                      if (!canEdit || pending) {
+                        event.preventDefault();
+                        return;
+                      }
+
+                      event.dataTransfer.setData(dragType, issue.id);
                       event.dataTransfer.setData("text/plain", issue.id);
                       event.dataTransfer.effectAllowed = "move";
+                      setDraggingId(issue.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingId(null);
+                      setOverStatusId(null);
                     }}
                     onDragOver={(event) => {
-                      if (canEdit) {
-                        event.preventDefault();
-                        event.stopPropagation();
-                      }
+                      allowDrop(event, status.id);
+                      event.stopPropagation();
                     }}
                     onDrop={canEdit ? onDrop(status.id, issue.id) : undefined}
                     className={
                       issue.overdue
-                        ? `${canEdit ? "cursor-grab active:cursor-grabbing" : ""} rounded-xl border border-red-300 bg-white p-3 shadow-sm`
-                        : `${canEdit ? "cursor-grab active:cursor-grabbing" : ""} rounded-xl border border-ink/10 bg-white p-3 shadow-sm`
+                        ? `${canEdit ? "cursor-grab active:cursor-grabbing" : ""} ${
+                            draggingId === issue.id ? "opacity-50" : ""
+                          } rounded-xl border border-red-300 bg-white p-3 shadow-sm`
+                        : `${canEdit ? "cursor-grab active:cursor-grabbing" : ""} ${
+                            draggingId === issue.id ? "opacity-50" : ""
+                          } rounded-xl border border-ink/10 bg-white p-3 shadow-sm`
                     }
                   >
-                    <p className="text-sm font-medium text-slate">
-                      {projectKey}-{issue.number}
-                    </p>
-                    <h3 className="mt-1 text-lg font-semibold leading-6">
-                      <Link href={`/projects/${projectId}/issues/${issue.number}`} className="hover:underline">
-                        {issue.title}
-                      </Link>
-                    </h3>
+                    <div className="flex items-start gap-2">
+                      {canEdit ? (
+                        <span
+                          className="mt-0.5 inline-flex h-6 w-5 shrink-0 items-center justify-center text-slate"
+                          aria-hidden="true"
+                        >
+                          <GripIcon />
+                        </span>
+                      ) : null}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-slate">
+                          {projectKey}-{issue.number}
+                        </p>
+                        <h3 className="mt-1 text-lg font-semibold leading-6">
+                          <Link
+                            href={`/projects/${projectId}/issues/${issue.number}`}
+                            draggable={false}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            className="hover:underline"
+                          >
+                            {issue.title}
+                          </Link>
+                        </h3>
+                      </div>
+                    </div>
                     <p className="mt-2 text-sm text-slate">{issue.when}</p>
                     <p className="mt-3 text-sm text-slate">
                       {label(issue.type)}
@@ -192,9 +251,10 @@ export function IssueBoard({
                             value={issue.statusId}
                             disabled={pending}
                             onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => event.stopPropagation()}
                             onChange={(event) => {
-                              const statusId = event.target.value;
-                              void move(issue.id, statusId, dropIndex(items, statusId, null, issue.id));
+                              const nextStatusId = event.target.value;
+                              void move(issue.id, nextStatusId, dropIndex(items, nextStatusId, null, issue.id));
                             }}
                           >
                             {statuses.map((option) => (
@@ -211,11 +271,74 @@ export function IssueBoard({
                     ) : null}
                   </li>
                 ))}
+                {canEdit && status.category === "TODO" ? (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setCreating(true)}
+                      className="flex w-full items-center gap-2 rounded-xl border border-dashed border-ink/20 bg-white/70 px-3 py-3 text-left text-sm font-medium text-slate transition hover:border-teal/40 hover:bg-white hover:text-ink"
+                    >
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-canvas text-slate" aria-hidden="true">
+                        <EditIcon />
+                      </span>
+                      New task
+                    </button>
+                  </li>
+                ) : null}
               </ul>
             </div>
           );
         })}
       </section>
+      {creating ? (
+        <NewIssueDialog
+          projectId={projectId}
+          members={members}
+          onClose={() => setCreating(false)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function NewIssueDialog({
+  projectId,
+  members,
+  onClose,
+}: {
+  projectId: string;
+  members: { id: string; name: string }[];
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    }
+
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 px-4 py-10"
+      onMouseDown={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="New issue"
+        className="w-full max-w-lg rounded-2xl bg-white p-6 text-ink shadow-lg"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">New issue</h2>
+          <DialogCloseButton onClick={onClose} />
+        </div>
+        <IssueForm projectId={projectId} members={members} onCreated={onClose} />
+      </div>
     </div>
   );
 }
@@ -333,4 +456,31 @@ function label(value: string) {
   }
 
   return "Task";
+}
+
+function GripIcon() {
+  return (
+    <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true">
+      <circle cx="3" cy="3" r="1.2" />
+      <circle cx="9" cy="3" r="1.2" />
+      <circle cx="3" cy="8" r="1.2" />
+      <circle cx="9" cy="8" r="1.2" />
+      <circle cx="3" cy="13" r="1.2" />
+      <circle cx="9" cy="13" r="1.2" />
+    </svg>
+  );
+}
+
+function EditIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M11.5 2.5a1.4 1.4 0 0 1 2 2L5.2 12.8 2 13.5l.7-3.2L11.5 2.5Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M10.2 3.8 12.2 5.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
 }

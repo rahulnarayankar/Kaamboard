@@ -1,46 +1,24 @@
-import { requireCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
-import { jsonFromError, readJson } from "@/lib/http";
-import { assertSameOrigin } from "@/lib/origin";
+import { withActor, withMutation } from "@/lib/http";
 import { addProjectMember, getProject, removeProjectMember } from "@/lib/projects";
 import { projectMemberSchema, removeProjectMemberSchema } from "@/lib/validation";
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await context.params;
-    const actor = await requireCurrentUser();
-    const result = await getProject(getPrisma(), actor, id);
+export const GET = withActor<{ id: string }>(async ({ actor, params }) => {
+  const result = await getProject(getPrisma(), actor, params.id);
 
-    return Response.json({ members: result.members });
-  } catch (error) {
-    return jsonFromError(error);
-  }
-}
+  return Response.json({ members: result.members });
+});
 
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  try {
-    const actor = await requireCurrentUser();
-    assertSameOrigin(request);
-    const { id } = await context.params;
-    const input = projectMemberSchema.parse(await readJson(request));
-    await addProjectMember(getPrisma(), actor, id, input);
+export const POST = withMutation<{ id: string }>(async ({ actor, params, body }) => {
+  const input = projectMemberSchema.parse(body);
+  await addProjectMember(getPrisma(), actor, params.id, input);
 
-    return Response.json({ ok: true });
-  } catch (error) {
-    return jsonFromError(error);
-  }
-}
+  return Response.json({ ok: true });
+});
 
-export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
-  try {
-    const actor = await requireCurrentUser();
-    assertSameOrigin(request);
-    const { id } = await context.params;
-    const input = removeProjectMemberSchema.parse(await readJson(request));
-    await removeProjectMember(getPrisma(), actor, id, input.userId);
+export const DELETE = withMutation<{ id: string }>(async ({ actor, params, body }) => {
+  const input = removeProjectMemberSchema.parse(body);
+  await removeProjectMember(getPrisma(), actor, params.id, input.userId);
 
-    return Response.json({ ok: true });
-  } catch (error) {
-    return jsonFromError(error);
-  }
-}
+  return Response.json({ ok: true });
+});

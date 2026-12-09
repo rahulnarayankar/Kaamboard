@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { AccountFrame, AccountLoading, SignedOut } from "@/components/account-frame";
+import { AccountLoading } from "@/components/account-frame";
 import { Avatar } from "@/components/avatar";
 import { cardClass } from "@/components/screen";
-import { getCurrentUser } from "@/lib/auth";
+import { requireCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
 import { getPersonProfile } from "@/lib/profile";
 
@@ -21,39 +21,13 @@ export default function AccountPage() {
 
 async function AccountPanel() {
   await connection();
-  const user = await getCurrentUser();
+  const user = await requireCurrentUser();
 
-  if (!user) {
-    return (
-      <SignedOut
-        label="Account"
-        title="You are not signed in"
-        lede="Sign in to see your name, email, and workspace."
-      />
-    );
-  }
-
-  const role = user.role === "OWNER" ? "Owner" : user.role === "MEMBER" ? "Member" : "No role";
-  const profile =
-    user.role && user.workspaceId && user.workspaceName
-      ? (
-          await getPersonProfile(
-            getPrisma(),
-            {
-              id: user.id,
-              name: user.name,
-              email: user.email,
-              role: user.role,
-              workspaceId: user.workspaceId,
-              workspaceName: user.workspaceName,
-            },
-            user.id,
-          )
-        ).profile
-      : null;
+  const role = user.role === "OWNER" ? "Owner" : "Member";
+  const profile = (await getPersonProfile(getPrisma(), user, user.id)).profile;
 
   return (
-    <AccountFrame nav current="account" user={{ name: user.name, email: user.email }}>
+    <>
       <p className="text-sm font-medium text-slate">Account</p>
       <section className={`${cardClass} mt-4 overflow-hidden`}>
         <div className="flex items-center gap-4 border-b border-slate/15 px-5 py-6 sm:px-8">
@@ -76,7 +50,7 @@ async function AccountPanel() {
           <Detail label="Workspace role" value={role} last />
         </dl>
       </section>
-    </AccountFrame>
+    </>
   );
 }
 

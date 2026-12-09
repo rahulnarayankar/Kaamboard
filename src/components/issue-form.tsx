@@ -7,7 +7,15 @@ import { postJson } from "@/lib/post-json";
 
 type Person = { id: string; name: string };
 
-export function IssueForm({ projectId, members }: { projectId: string; members: Person[] }) {
+export function IssueForm({
+  projectId,
+  members,
+  onCreated,
+}: {
+  projectId: string;
+  members: Person[];
+  onCreated?: (issue: { number: number }) => void;
+}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +47,13 @@ export function IssueForm({ projectId, members }: { projectId: string; members: 
 
     form.reset();
     setPending(false);
+
+    if (onCreated) {
+      onCreated(result.data.issue);
+      router.refresh();
+      return;
+    }
+
     router.push(`/projects/${projectId}/issues/${result.data.issue.number}`);
     router.refresh();
   }

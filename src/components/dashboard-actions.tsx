@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { DialogCloseButton } from "@/components/dialog-close-button";
 import { InviteForm } from "@/components/invite-form";
 import { ProjectForm } from "@/components/project-form";
 import { inputClass, primaryButtonClass, selectClass } from "@/components/screen";
@@ -151,9 +152,7 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
       >
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" className="text-sm font-medium text-slate hover:text-ink" onClick={onClose}>
-            Close
-          </button>
+          <DialogCloseButton onClick={onClose} />
         </div>
         {children}
       </div>

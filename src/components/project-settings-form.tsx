@@ -91,9 +91,11 @@ export function ProjectSettingsForm({
             ▾
           </span>
         </span>
-        {teams.length === 0 ? (
-          <span className="mt-2 block font-normal text-slate">Create a team on People, then choose it here.</span>
-        ) : null}
+        <span className="mt-2 block font-normal text-slate">
+          {teams.length === 0
+            ? "Create a team on People, then choose it here. This tags the project for filters; it does not change who can open it."
+            : "Tags this project for team filters and the sidebar. It does not change who can open the project."}
+        </span>
       </label>
       <label className="flex min-h-12 items-center gap-3 rounded-xl border border-slate/25 bg-white px-3.5 text-sm font-medium text-ink">
         <input

@@ -6,11 +6,9 @@ import { ChatList, ChatPanes } from "@/components/chat-list";
 import { ChatSettings } from "@/components/chat-settings";
 import { ChatThread } from "@/components/chat-thread";
 import { getChatRoom, listChat } from "@/lib/chat";
-import type { requireCurrentUser } from "@/lib/auth";
+import type { Actor } from "@/lib/auth";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { AuthError } from "@/lib/errors";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 export async function ChatShell({
   db,

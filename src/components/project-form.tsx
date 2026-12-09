@@ -38,7 +38,7 @@ export function ProjectForm() {
 
     form.reset();
     setPending(false);
-    router.push(`/projects/${result.data.project.id}/settings`);
+    router.push(`/projects/${result.data.project.id}/board`);
     router.refresh();
   }
 

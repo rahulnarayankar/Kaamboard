@@ -1,13 +1,12 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { AccountFrame, PageHeading, PageLoading, SignedOut } from "@/components/account-frame";
+import { PageHeading, PageLoading } from "@/components/account-frame";
 import { InviteForm } from "@/components/invite-form";
 import { TeamForm, TeamList } from "@/components/team-form";
 import { ResetLinkButton } from "@/components/reset-link-button";
 import { cardClass } from "@/components/screen";
 import { requireCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
-import { AuthError } from "@/lib/errors";
 import { listInvites } from "@/lib/invites";
 import { canInvite } from "@/lib/permissions";
 import { listTeams } from "@/lib/teams";
@@ -19,7 +18,7 @@ export const metadata = {
 
 export default function PeoplePage() {
   return (
-    <Suspense fallback={<PageLoading label="Loading people…" current="people" shape="people" />}>
+    <Suspense fallback={<PageLoading label="Loading people…" shape="people" />}>
       <PeoplePanel />
     </Suspense>
   );
@@ -28,23 +27,7 @@ export default function PeoplePage() {
 async function PeoplePanel() {
   await connection();
 
-  let actor: Awaited<ReturnType<typeof requireCurrentUser>>;
-
-  try {
-    actor = await requireCurrentUser();
-  } catch (error) {
-    if (error instanceof AuthError) {
-      return (
-        <SignedOut
-          label="People"
-          title="You are not signed in"
-          lede="Sign in to see the people in your workspace."
-        />
-      );
-    }
-
-    throw error;
-  }
+  const actor = await requireCurrentUser();
 
   const db = getPrisma();
   const members = await listWorkspaceMembers(db, actor);
@@ -54,12 +37,13 @@ async function PeoplePanel() {
   const others = members.filter((member) => member.id !== actor.id);
 
   return (
-    <AccountFrame nav current="people" user={{ name: actor.name, email: actor.email }}>
+    <>
       <PageHeading title={actor.workspaceName} />
       <section className={`${cardClass} mt-6 p-6 sm:p-8`}>
         <h2 className="text-lg font-semibold">Create a team</h2>
         <p className="mt-2 text-sm leading-6 text-slate">
-          Group people who work together. You are included on every team you create.
+          Group people for chat and tagging. You are included on every team you create. Joining a team does not open
+          project access — add people on each project, then tag the project with the team in settings.
         </p>
         <TeamForm people={others} />
       </section>
@@ -123,7 +107,7 @@ async function PeoplePanel() {
           )}
         </section>
       ) : null}
-    </AccountFrame>
+    </>
   );
 }
 

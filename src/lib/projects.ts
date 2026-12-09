@@ -1,15 +1,20 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { requireCurrentUser } from "@/lib/auth";
+import { projectMemberWhere, requireProjectRole } from "@/lib/access";
+import type { Actor } from "@/lib/auth";
 import { AuthError, isUniqueViolation } from "@/lib/errors";
 import {
   canCreateProject,
   canManageProjectMembers,
-  canReadProject,
   type ProjectRole,
 } from "@/lib/permissions";
+import { avatarPath } from "@/lib/profile";
 import type { CreateProjectInput, ProjectMemberInput, UpdateProjectInput } from "@/lib/validation";
 
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
+type ProjectMemberUser = {
+  id: string;
+  name: string;
+  avatarKey: string;
+};
 
 function toProject(
   project: {
@@ -21,16 +26,23 @@ function toProject(
     archivedAt: Date | null;
     createdAt: Date;
     team?: { name: string } | null;
-    members?: { role: ProjectRole; userId?: string; user?: { name: string } }[];
+    members?: { role: ProjectRole; userId?: string; user?: ProjectMemberUser }[];
   },
   actorId?: string,
 ) {
   const mine = project.members?.find((member) => member.userId === actorId) ?? project.members?.[0];
-  const owners = (project.members ?? [])
-    .filter((member) => member.role === "OWNER" && member.user)
-    .map((member) => member.user?.name ?? "")
-    .filter(Boolean)
-    .sort((left, right) => left.localeCompare(right));
+  const people = (project.members ?? [])
+    .filter((member): member is { role: ProjectRole; userId?: string; user: ProjectMemberUser } => Boolean(member.user))
+    .map((member) => ({
+      id: member.user.id,
+      name: member.user.name,
+      image: avatarPath(member.user.id, member.user.avatarKey),
+      role: member.role,
+    }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+  const owners = people
+    .filter((member) => member.role === "OWNER")
+    .map((member) => member.name);
 
   return {
     id: project.id,
@@ -43,36 +55,32 @@ function toProject(
     createdAt: project.createdAt.toISOString(),
     role: mine?.role ?? null,
     owners,
+    people,
   };
 }
 
 async function loadAccess(db: PrismaClient, actor: Actor, projectId: string) {
-  const project = await db.project.findFirst({
-    where: {
-      id: projectId,
-      workspaceId: actor.workspaceId,
-      members: { some: { userId: actor.id } },
-    },
-    include: {
-      team: { select: { id: true, name: true } },
-      members: {
-        include: { user: { select: { id: true, name: true, email: true } } },
-        orderBy: { user: { name: "asc" } },
+  try {
+    const role = await requireProjectRole(db, actor, projectId);
+    const project = await db.project.findFirstOrThrow({
+      where: projectMemberWhere(actor, projectId),
+      include: {
+        team: { select: { id: true, name: true } },
+        members: {
+          include: { user: { select: { id: true, name: true, email: true } } },
+          orderBy: { user: { name: "asc" } },
+        },
       },
-    },
-  });
+    });
 
-  if (!project) {
-    return null;
+    return { project, role };
+  } catch (error) {
+    if (error instanceof AuthError && error.status === 404) {
+      return null;
+    }
+
+    throw error;
   }
-
-  const mine = project.members.find((member) => member.userId === actor.id);
-
-  if (!mine || !canReadProject(mine.role)) {
-    return null;
-  }
-
-  return { project, role: mine.role };
 }
 
 async function keepAnOwner(
@@ -100,13 +108,28 @@ export async function listProjects(db: PrismaClient, actor: Actor) {
     include: {
       team: { select: { name: true } },
       members: {
-        select: { role: true, userId: true, user: { select: { name: true } } },
+        select: {
+          role: true,
+          userId: true,
+          user: { select: { id: true, name: true, avatarKey: true } },
+        },
+        orderBy: { user: { name: "asc" } },
+      },
+      _count: {
+        select: {
+          members: true,
+          issues: { where: { status: { category: { not: "DONE" } } } },
+        },
       },
     },
-    orderBy: { name: "asc" },
+    orderBy: [{ archivedAt: "asc" }, { name: "asc" }],
   });
 
-  return projects.map((project) => toProject(project, actor.id));
+  return projects.map((project) => ({
+    ...toProject(project, actor.id),
+    openCount: project._count.issues,
+    memberCount: project._count.members,
+  }));
 }
 
 export async function createProject(db: PrismaClient, actor: Actor, input: CreateProjectInput) {
@@ -126,7 +149,7 @@ export async function createProject(db: PrismaClient, actor: Actor, input: Creat
           create: [
             { name: "To do", category: "TODO", position: 0 },
             { name: "In progress", category: "IN_PROGRESS", position: 1 },
-            { name: "In Testing", category: "IN_TESTING", position: 2 },
+            { name: "In Review", category: "IN_TESTING", position: 2 },
             { name: "Completed", category: "DONE", position: 3 },
           ],
         },

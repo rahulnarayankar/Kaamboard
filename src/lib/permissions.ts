@@ -1,6 +1,25 @@
 export type WorkspaceRole = "OWNER" | "MEMBER";
 export type ProjectRole = "OWNER" | "MEMBER";
 
+export type WorkspaceCapabilities = {
+  invite: boolean;
+  createPasswordReset: boolean;
+  createProject: boolean;
+  createTeam: boolean;
+  viewWorkspace: boolean;
+  useChat: boolean;
+  viewPeople: boolean;
+};
+
+export type ProjectCapabilities = {
+  read: boolean;
+  editIssues: boolean;
+  manageMembers: boolean;
+  readMessages: boolean;
+  postMessages: boolean;
+  manageWorkflow: boolean;
+};
+
 export function canRegister(userCount: number) {
   return userCount === 0;
 }
@@ -26,6 +45,10 @@ export function canViewWorkspace(workspaceRole: WorkspaceRole | null) {
 }
 
 export function canUseChat(workspaceRole: WorkspaceRole | null) {
+  return canViewWorkspace(workspaceRole);
+}
+
+export function canViewPeople(workspaceRole: WorkspaceRole | null) {
   return canViewWorkspace(workspaceRole);
 }
 
@@ -55,4 +78,29 @@ export function canUseOneTimeLink(
   now: Date,
 ) {
   return link.usedAt === null && link.expiresAt.getTime() > now.getTime();
+}
+
+/** Single capability set for a workspace role — prefer this over ad-hoc can* checks at call sites. */
+export function workspaceCapabilities(role: WorkspaceRole): WorkspaceCapabilities {
+  return {
+    invite: canInvite(role),
+    createPasswordReset: canCreatePasswordReset(role),
+    createProject: canCreateProject(role),
+    createTeam: canCreateTeam(role),
+    viewWorkspace: canViewWorkspace(role),
+    useChat: canUseChat(role),
+    viewPeople: canViewPeople(role),
+  };
+}
+
+/** Single capability set for a project role. */
+export function projectCapabilities(role: ProjectRole): ProjectCapabilities {
+  return {
+    read: canReadProject(role),
+    editIssues: canEditIssues(role),
+    manageMembers: canManageProjectMembers(role),
+    readMessages: canReadMessages(role),
+    postMessages: canPostMessages(role),
+    manageWorkflow: canManageProjectMembers(role),
+  };
 }

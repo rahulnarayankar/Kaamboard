@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { cardClass, inputClass, primaryButtonClass, rowButtonClass, selectClass } from "@/components/screen";
+import { StatusCount } from "@/components/status-count";
 import { formatDateRange } from "@/lib/format";
 import { sendJson } from "@/lib/post-json";
 
@@ -191,9 +192,9 @@ function IssueGroup({
 }) {
   const body = (
     <>
-      <h2 className="text-lg font-semibold">
-        {title}
-        <span className="ml-2 text-sm font-medium text-slate">{count}</span>
+      <h2 className="flex items-center gap-2 text-lg font-semibold">
+        <span>{title}</span>
+        <StatusCount count={count} unit="issue" />
       </h2>
       <IssueList projectKey={projectKey} issues={issues} canEdit={canEdit} choices={choices} />
     </>

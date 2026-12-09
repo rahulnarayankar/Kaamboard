@@ -2,16 +2,9 @@ import Link from "next/link";
 import { QuickActions, TaskSort } from "@/components/dashboard-actions";
 import { cardClass, linkClass } from "@/components/screen";
 import type { loadDashboardHome } from "@/lib/dashboard-home";
+import { projectMarkClass } from "@/lib/project-mark";
 
 type Home = Awaited<ReturnType<typeof loadDashboardHome>>;
-
-const marks = [
-  "bg-emerald-100 text-emerald-700",
-  "bg-sky-100 text-sky-700",
-  "bg-orange-100 text-orange-700",
-  "bg-fuchsia-100 text-fuchsia-700",
-  "bg-indigo-100 text-indigo-700",
-];
 
 export function DashboardHome({ name, home }: { name: string; home: Home }) {
   const projectCards = home.projects.slice(0, 6);
@@ -35,8 +28,8 @@ export function DashboardHome({ name, home }: { name: string; home: Home }) {
           projects={home.projects.map((project) => ({ id: project.id, name: project.name, key: project.key }))}
         />
       </div>
-      <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <section className={`${cardClass} p-5`}>
+      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+        <section className={`${cardClass} flex h-full flex-col p-5`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-semibold">Assigned tasks</h2>
             <TaskSort mode={home.mode} />
@@ -68,13 +61,13 @@ export function DashboardHome({ name, home }: { name: string; home: Home }) {
               ))}
             </ul>
           )}
-          <div className="mt-3">
+          <div className="mt-auto pt-3">
             <Link href="/dashboard?view=list" className={`${linkClass} text-sm`}>
               All work
             </Link>
           </div>
         </section>
-        <section className={`${cardClass} p-5`}>
+        <section className={`${cardClass} flex h-full flex-col p-5`}>
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold">Projects</h2>
             <Link href="/projects" className={`${linkClass} text-sm`}>
@@ -87,9 +80,9 @@ export function DashboardHome({ name, home }: { name: string; home: Home }) {
             <ul className="mt-4 grid gap-3 sm:grid-cols-2">
               {projectCards.map((project) => (
                 <li key={project.id}>
-                  <Link href={`/projects/${project.id}/issues`} className="flex gap-3 rounded-xl p-2 hover:bg-canvas">
+                  <Link href={`/projects/${project.id}/board`} className="flex gap-3 rounded-xl p-2 hover:bg-canvas">
                     <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold ${markClass(project.key)}`}
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold ${projectMarkClass(project.key)}`}
                     >
                       {project.key.slice(0, 2)}
                     </span>
@@ -105,9 +98,7 @@ export function DashboardHome({ name, home }: { name: string; home: Home }) {
             </ul>
           )}
         </section>
-      </div>
-      <div className="mt-4 grid items-start gap-4 xl:grid-cols-2">
-        <section className={`${cardClass} p-5`}>
+        <section className={`${cardClass} flex h-full flex-col p-5`}>
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold">Recent activity</h2>
             <Link href="/dashboard?view=list" className={`${linkClass} text-sm`}>
@@ -137,7 +128,7 @@ export function DashboardHome({ name, home }: { name: string; home: Home }) {
             </ul>
           )}
         </section>
-        <section className={`${cardClass} p-5`}>
+        <section className={`${cardClass} flex h-full flex-col p-5`}>
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold">People ({home.peopleCount})</h2>
             <Link href="/people" className={`${linkClass} text-sm`}>
@@ -147,7 +138,7 @@ export function DashboardHome({ name, home }: { name: string; home: Home }) {
           {home.people.length === 0 ? (
             <p className="mt-6 text-sm text-slate">No one else is in this workspace yet.</p>
           ) : (
-            <ul className="mt-4 grid gap-4 sm:grid-cols-3">
+            <ul className="mt-4 grid gap-4 sm:grid-cols-2">
               {home.people.map((person) => (
                 <li key={person.id} className="min-w-0 text-center">
                   <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-canvas text-sm font-semibold text-ink">
@@ -163,11 +154,6 @@ export function DashboardHome({ name, home }: { name: string; home: Home }) {
       </div>
     </div>
   );
-}
-
-function markClass(key: string) {
-  const total = [...key].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  return marks[total % marks.length];
 }
 
 function initials(name: string) {

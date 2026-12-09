@@ -92,7 +92,7 @@ export function IssueEditor({
       return;
     }
 
-    router.push(`/projects/${projectId}/issues`);
+    router.push(`/projects/${projectId}/board`);
     router.refresh();
   }
 

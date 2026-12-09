@@ -25,6 +25,8 @@ export async function emptyDatabase(db: PrismaClient) {
   await db.teamMember.deleteMany();
   await db.team.deleteMany();
   await db.membership.deleteMany();
+  await db.mailOutbox.deleteMany();
+  await db.rateLimitBucket.deleteMany();
   await db.user.deleteMany();
   await db.workspace.deleteMany();
 }

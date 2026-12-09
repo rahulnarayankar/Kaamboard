@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { requireCurrentUser } from "@/lib/auth";
+import type { Actor } from "@/lib/auth";
 import { AuthError } from "@/lib/errors";
 import { canUseChat } from "@/lib/permissions";
 import { initials } from "@/lib/initials";
@@ -14,8 +14,6 @@ import {
   saveStoredFile,
 } from "@/lib/storage";
 import type { AddChatMembersInput, ChatVoteInput, OpenDirectChatInput, OpenGroupChatInput } from "@/lib/validation";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 const messageLimit = 80;
 
@@ -210,6 +208,53 @@ export async function getChatRoom(db: PrismaClient, actor: Actor, roomId: string
     room: toRoom(room, actor, names),
     members: await listRoomPeople(db, room, actor.id),
     messages: messages.reverse().map((message) => toMessage(message, actor.id)),
+  };
+}
+
+/** Incremental chat poll — new messages after a cursor plus optional poll refreshes. */
+export async function syncChatRoom(
+  db: PrismaClient,
+  actor: Actor,
+  roomId: string,
+  options: { after?: string; pollIds?: string[] } = {},
+) {
+  requireChat(actor);
+  const room = await readableRoom(db, actor, roomId);
+  const afterId = options.after?.trim() || "";
+  const pollIds = [...new Set((options.pollIds ?? []).map((id) => id.trim()).filter(Boolean))].slice(0, 40);
+
+  const cursor = afterId
+    ? await db.chatMessage.findFirst({
+        where: { id: afterId, roomId: room.id },
+        select: { id: true, createdAt: true },
+      })
+    : null;
+  const newer = cursor
+    ? await db.chatMessage.findMany({
+        where: {
+          roomId: room.id,
+          createdAt: { gt: cursor.createdAt },
+        },
+        orderBy: { createdAt: "asc" },
+        take: messageLimit,
+        include: messageInclude,
+      })
+    : [];
+  const polls =
+    pollIds.length > 0
+      ? await db.chatMessage.findMany({
+          where: {
+            roomId: room.id,
+            id: { in: pollIds },
+            kind: "POLL",
+          },
+          include: messageInclude,
+        })
+      : [];
+
+  return {
+    messages: newer.map((message) => toMessage(message, actor.id)),
+    polls: polls.map((message) => toMessage(message, actor.id)),
   };
 }
 

@@ -1,11 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { AccountFrame, PageHeading, PageLoading, SignedOut } from "@/components/account-frame";
+import { PageHeading, PageLoading } from "@/components/account-frame";
 import { cardClass, primaryButtonClass } from "@/components/screen";
 import { requireCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
-import { AuthError } from "@/lib/errors";
 import { canViewWorkspace } from "@/lib/permissions";
 import { searchWork } from "@/lib/search";
 
@@ -15,7 +14,7 @@ export const metadata = {
 
 export default function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   return (
-    <Suspense fallback={<PageLoading label="Loading search…" current="search" shape="search" />}>
+    <Suspense fallback={<PageLoading label="Loading search…" shape="search" />}>
       <SearchPanel searchParams={searchParams} />
     </Suspense>
   );
@@ -25,22 +24,12 @@ async function SearchPanel({ searchParams }: { searchParams: Promise<{ q?: strin
   await connection();
   const query = ((await searchParams).q ?? "").trim();
 
-  let actor: Awaited<ReturnType<typeof requireCurrentUser>>;
-
-  try {
-    actor = await requireCurrentUser();
-  } catch (error) {
-    if (error instanceof AuthError) {
-      return <SignedOut label="Search" title="You are not signed in" lede="Sign in to search your projects." />;
-    }
-
-    throw error;
-  }
+  const actor = await requireCurrentUser();
 
   const results = query.length >= 2 && canViewWorkspace(actor.role) ? await searchWork(getPrisma(), actor, query) : [];
 
   return (
-    <AccountFrame nav current="search" user={{ name: actor.name, email: actor.email }}>
+    <>
       <PageHeading title="Search" />
       <form method="get" className={`${cardClass} mt-6 p-5 sm:p-6`}>
         <label className="block text-sm font-medium text-slate" htmlFor="search-q">
@@ -92,6 +81,6 @@ async function SearchPanel({ searchParams }: { searchParams: Promise<{ q?: strin
           </ul>
         </section>
       ) : null}
-    </AccountFrame>
+    </>
   );
 }

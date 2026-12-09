@@ -1,10 +1,8 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { requireCurrentUser } from "@/lib/auth";
+import { requireProjectManager, requireProjectRole } from "@/lib/access";
+import type { Actor } from "@/lib/auth";
 import { AuthError } from "@/lib/errors";
-import { canManageProjectMembers } from "@/lib/permissions";
 import type { CreateStatusInput, DeleteStatusInput, UpdateStatusInput } from "@/lib/validation";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 const statusLimit = 8;
 
@@ -16,24 +14,9 @@ export function workflowCategories(categories: string[]) {
 }
 
 async function ownedProject(db: PrismaClient, actor: Actor, projectId: string) {
-  const project = await db.project.findFirst({
-    where: {
-      id: projectId,
-      workspaceId: actor.workspaceId,
-      members: { some: { userId: actor.id } },
-    },
-    select: { id: true, members: { where: { userId: actor.id }, select: { role: true } } },
-  });
-
-  if (!project) {
-    throw new AuthError("That project was not found.", 404);
-  }
-
-  if (!canManageProjectMembers(project.members[0]?.role ?? null)) {
-    throw new AuthError("You cannot change this project's workflow.", 403);
-  }
-
-  return project;
+  const role = await requireProjectRole(db, actor, projectId);
+  requireProjectManager(role);
+  return { id: projectId };
 }
 
 async function projectStatuses(db: PrismaClient, projectId: string) {

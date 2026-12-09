@@ -1,11 +1,9 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { requireCurrentUser } from "@/lib/auth";
+import type { Actor } from "@/lib/auth";
 import { activitySentence } from "@/lib/activity";
 import { formatDay, formatWhen } from "@/lib/format";
 import { canCreateProject, canInvite } from "@/lib/permissions";
 import { listWorkspaceMembers } from "@/lib/workspace";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 const memberProjects = (actor: Actor) => ({
   workspaceId: actor.workspaceId,
@@ -57,7 +55,7 @@ export async function loadDashboardHome(db: PrismaClient, actor: Actor, tasks: s
     db.activity.findMany({
       where: {
         issue: {
-          project: { workspaceId: actor.workspaceId, members: { some: { userId: actor.id } } },
+          project: memberProjects(actor),
         },
       },
       include: {

@@ -1,8 +1,5 @@
-import type { PrismaClient } from "@/generated/prisma/client";
-import type { requireCurrentUser } from "@/lib/auth";
-import { isOverdue } from "@/lib/format";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import type { Actor } from "@/lib/auth";
 
 export const dashboardPageSize = 10;
 
@@ -26,7 +23,7 @@ export type DashboardTaskQuery = {
   group?: string;
 };
 
-type TaskRow = {
+type TaskSqlRow = {
   id: string;
   number: number;
   title: string;
@@ -35,97 +32,164 @@ type TaskRow = {
   projectId: string;
   projectKey: string;
   projectName: string;
-  teamId: string;
   teamName: string;
-  assigneeId: string;
   assignee: string;
   reporter: string;
   status: string;
   category: string;
-  statusPosition: number;
   resolution: string;
-  dueAt: string | null;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: Date;
+  updatedAt: Date;
+  groupLabel: string;
 };
 
-const priorityRank: Record<string, number> = { LOW: 1, MEDIUM: 2, HIGH: 3 };
+type CountSqlRow = {
+  total: bigint | number;
+  open: bigint | number;
+  overdue: bigint | number;
+};
+
+type ExistsSqlRow = { present: boolean };
 
 export async function listDashboardTasks(db: PrismaClient, actor: Actor, input: DashboardTaskQuery = {}) {
   const requested = normalizeDashboardQuery(input);
-  const membership = { workspaceId: actor.workspaceId, members: { some: { userId: actor.id } } };
-  const [issues, memberProjects, memberPeople] = await Promise.all([
-    db.issue.findMany({
-      where: { project: membership },
-      include: {
-        status: { select: { name: true, category: true, position: true } },
-        assignee: { select: { id: true, name: true } },
-        reporter: { select: { name: true } },
-        project: { select: { id: true, key: true, name: true, team: { select: { id: true, name: true } } } },
-      },
-    }),
+  const membership = {
+    workspaceId: actor.workspaceId,
+    archivedAt: null as null,
+    members: { some: { userId: actor.id } },
+  };
+
+  const [memberProjects, memberPeople, workspaceTeams, statusRows, hasWorkRows] = await Promise.all([
     db.project.findMany({
-      where: { ...membership, archivedAt: null },
-      select: { id: true, name: true, team: { select: { id: true, name: true } } },
+      where: membership,
+      select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
     db.projectMember.findMany({
       where: { project: membership },
       select: { user: { select: { id: true, name: true } } },
     }),
+    db.team.findMany({
+      where: { workspaceId: actor.workspaceId },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+    db.$queryRaw<{ name: string }[]>`
+      SELECT DISTINCT status.name
+      FROM "Status" status
+      JOIN "Project" project ON project.id = status."projectId"
+      JOIN "ProjectMember" member ON member."projectId" = project.id
+      WHERE project."workspaceId" = ${actor.workspaceId}
+        AND project."archivedAt" IS NULL
+        AND member."userId" = ${actor.id}
+      ORDER BY status.name ASC
+    `,
+    db.$queryRaw<ExistsSqlRow[]>`
+      SELECT EXISTS (
+        SELECT 1
+        FROM "Issue" issue
+        JOIN "Project" project ON project.id = issue."projectId"
+        JOIN "ProjectMember" member ON member."projectId" = project.id
+        WHERE project."workspaceId" = ${actor.workspaceId}
+          AND project."archivedAt" IS NULL
+          AND member."userId" = ${actor.id}
+      ) AS present
+    `,
   ]);
-  const rows = issues.map(toTask);
-  const projects = memberProjects.map((project) => ({ id: project.id, name: project.name }));
-  const teams = uniqueTeams(memberProjects);
-  const statuses = uniqueStatuses(rows);
+
+  const projects = memberProjects;
+  const teams = workspaceTeams;
+  const statuses = statusRows.map((row) => row.name);
   const assignees = uniquePeople(memberPeople);
+  const hasWork = Boolean(hasWorkRows[0]?.present);
+
   const projectId = projects.some((project) => project.id === requested.projectId) ? requested.projectId : "";
-  const teamId = requested.teamId === "none" || teams.some((team) => team.id === requested.teamId) ? requested.teamId : "";
+  const knownTeam =
+    requested.teamId === "none"
+      ? { id: "none", name: "" }
+      : teams.find((team) => team.id === requested.teamId) ?? null;
+  const teamId = knownTeam ? requested.teamId : "";
+  const filterTeamName = knownTeam && knownTeam.id !== "none" ? knownTeam.name : "";
   const status = statuses.includes(requested.status) ? requested.status : "";
   const assigneeId =
-    requested.assigneeId === "none" || assignees.some((person) => person.id === requested.assigneeId) ? requested.assigneeId : "";
-  const priority = requested.priority === "LOW" || requested.priority === "MEDIUM" || requested.priority === "HIGH" ? requested.priority : "";
-  const needle = requested.q.trim().toLowerCase();
-  const filtered = rows.filter((row) => {
-    if (teamId === "none" && row.teamId) {
-      return false;
-    }
+    requested.assigneeId === "none" || assignees.some((person) => person.id === requested.assigneeId)
+      ? requested.assigneeId
+      : "";
+  const priority =
+    requested.priority === "LOW" || requested.priority === "MEDIUM" || requested.priority === "HIGH"
+      ? requested.priority
+      : "";
 
-    if (teamId && teamId !== "none" && row.teamId !== teamId) {
-      return false;
-    }
-
-    if (projectId && row.projectId !== projectId) {
-      return false;
-    }
-
-    if (status && row.status !== status) {
-      return false;
-    }
-
-    if (assigneeId === "none" && row.assigneeId) {
-      return false;
-    }
-
-    if (assigneeId && assigneeId !== "none" && row.assigneeId !== assigneeId) {
-      return false;
-    }
-
-    if (priority && row.priority !== priority) {
-      return false;
-    }
-
-    if (needle && !searchText(row).includes(needle)) {
-      return false;
-    }
-
-    return true;
+  const filters = buildIssueFilters({
+    actorId: actor.id,
+    workspaceId: actor.workspaceId,
+    teamId,
+    projectId,
+    status,
+    assigneeId,
+    priority,
+    q: requested.q,
   });
-  filtered.sort((left, right) => compareTasks(left, right, requested.sort, requested.dir, requested.group));
-  const total = filtered.length;
+  const orderSql = buildOrderSql(requested.sort, requested.dir, requested.group);
+
+  const countRows = await db.$queryRaw<CountSqlRow[]>`
+    SELECT
+      COUNT(*)::bigint AS total,
+      COUNT(*) FILTER (WHERE status.category <> 'DONE')::bigint AS open,
+      COUNT(*) FILTER (
+        WHERE status.category <> 'DONE'
+          AND issue."dueAt" IS NOT NULL
+          AND issue."dueAt"::date < CURRENT_DATE
+      )::bigint AS overdue
+    FROM "Issue" issue
+    JOIN "Project" project ON project.id = issue."projectId"
+    JOIN "Status" status ON status.id = issue."statusId"
+    LEFT JOIN "Team" team ON team.id = project."teamId"
+    LEFT JOIN "User" assignee ON assignee.id = issue."assigneeId"
+    JOIN "User" reporter ON reporter.id = issue."reporterId"
+    WHERE ${filters}
+  `;
+
+  const total = Number(countRows[0]?.total ?? 0);
   const pageCount = Math.max(1, Math.ceil(total / dashboardPageSize));
   const page = Math.min(Math.max(1, requested.page), pageCount);
-  const tasks = filtered.slice((page - 1) * dashboardPageSize, page * dashboardPageSize).map((row) => ({
+  const offset = (page - 1) * dashboardPageSize;
+
+  const tasksSource =
+    total === 0
+      ? []
+      : await db.$queryRaw<TaskSqlRow[]>`
+          SELECT
+            issue.id,
+            issue.number,
+            issue.title,
+            issue.type::text AS type,
+            issue.priority::text AS priority,
+            project.id AS "projectId",
+            project.key AS "projectKey",
+            project.name AS "projectName",
+            COALESCE(team.name, '') AS "teamName",
+            COALESCE(assignee.name, '') AS assignee,
+            reporter.name AS reporter,
+            status.name AS status,
+            status.category::text AS category,
+            CASE WHEN status.category = 'DONE' THEN 'Done' ELSE 'Unresolved' END AS resolution,
+            issue."createdAt" AS "createdAt",
+            issue."updatedAt" AS "updatedAt",
+            ${groupLabelSql(requested.group)} AS "groupLabel"
+          FROM "Issue" issue
+          JOIN "Project" project ON project.id = issue."projectId"
+          JOIN "Status" status ON status.id = issue."statusId"
+          LEFT JOIN "Team" team ON team.id = project."teamId"
+          LEFT JOIN "User" assignee ON assignee.id = issue."assigneeId"
+          JOIN "User" reporter ON reporter.id = issue."reporterId"
+          WHERE ${filters}
+          ORDER BY ${orderSql}
+          LIMIT ${dashboardPageSize}
+          OFFSET ${offset}
+        `;
+
+  const tasks = tasksSource.map((row) => ({
     id: row.id,
     number: row.number,
     title: row.title,
@@ -140,21 +204,22 @@ export async function listDashboardTasks(db: PrismaClient, actor: Actor, input: 
     status: row.status,
     category: row.category,
     resolution: row.resolution,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    group: requested.group ? groupLabel(row, requested.group) : "",
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    group: requested.group ? row.groupLabel : "",
   }));
 
   return {
     tasks,
     total,
-    hasWork: rows.length > 0,
+    hasWork,
     page,
     pageCount,
     sort: requested.sort,
     dir: requested.dir,
     q: requested.q,
     teamId,
+    filterTeamName,
     projectId,
     status,
     assigneeId,
@@ -165,10 +230,143 @@ export async function listDashboardTasks(db: PrismaClient, actor: Actor, input: 
     statuses,
     assignees,
     summary: {
-      open: rows.filter((row) => row.category !== "DONE").length,
-      overdue: rows.filter((row) => isOverdue(row.dueAt, row.category)).length,
+      open: Number(countRows[0]?.open ?? 0),
+      overdue: Number(countRows[0]?.overdue ?? 0),
     },
   };
+}
+
+function buildIssueFilters(input: {
+  actorId: string;
+  workspaceId: string;
+  teamId: string;
+  projectId: string;
+  status: string;
+  assigneeId: string;
+  priority: string;
+  q: string;
+}) {
+  const parts: Prisma.Sql[] = [
+    Prisma.sql`project."workspaceId" = ${input.workspaceId}`,
+    Prisma.sql`project."archivedAt" IS NULL`,
+    Prisma.sql`EXISTS (
+      SELECT 1 FROM "ProjectMember" member
+      WHERE member."projectId" = project.id AND member."userId" = ${input.actorId}
+    )`,
+  ];
+
+  if (input.teamId === "none") {
+    parts.push(Prisma.sql`project."teamId" IS NULL`);
+  } else if (input.teamId) {
+    parts.push(Prisma.sql`project."teamId" = ${input.teamId}`);
+  }
+
+  if (input.projectId) {
+    parts.push(Prisma.sql`project.id = ${input.projectId}`);
+  }
+
+  if (input.status) {
+    parts.push(Prisma.sql`status.name = ${input.status}`);
+  }
+
+  if (input.assigneeId === "none") {
+    parts.push(Prisma.sql`issue."assigneeId" IS NULL`);
+  } else if (input.assigneeId) {
+    parts.push(Prisma.sql`issue."assigneeId" = ${input.assigneeId}`);
+  }
+
+  if (input.priority) {
+    parts.push(Prisma.sql`issue.priority = ${input.priority}::"IssuePriority"`);
+  }
+
+  const needle = input.q.trim();
+
+  if (needle) {
+    const like = `%${escapeLike(needle)}%`;
+    const keyMatch = needle.match(/^([A-Za-z][A-Za-z0-9]*)-(\d+)$/);
+    const searchParts: Prisma.Sql[] = [
+      Prisma.sql`issue.title ILIKE ${like} ESCAPE '\\'`,
+      Prisma.sql`project.name ILIKE ${like} ESCAPE '\\'`,
+      Prisma.sql`project.key ILIKE ${like} ESCAPE '\\'`,
+      Prisma.sql`COALESCE(team.name, '') ILIKE ${like} ESCAPE '\\'`,
+      Prisma.sql`COALESCE(assignee.name, '') ILIKE ${like} ESCAPE '\\'`,
+      Prisma.sql`reporter.name ILIKE ${like} ESCAPE '\\'`,
+      Prisma.sql`status.name ILIKE ${like} ESCAPE '\\'`,
+      Prisma.sql`(project.key || '-' || issue.number::text) ILIKE ${like} ESCAPE '\\'`,
+    ];
+
+    if (keyMatch) {
+      searchParts.push(
+        Prisma.sql`(LOWER(project.key) = LOWER(${keyMatch[1]}) AND issue.number = ${Number(keyMatch[2])})`,
+      );
+    }
+
+    parts.push(Prisma.sql`(${Prisma.join(searchParts, " OR ")})`);
+  }
+
+  return Prisma.join(parts, " AND ");
+}
+
+function groupLabelSql(group: DashboardGroup | "") {
+  if (group === "team") {
+    return Prisma.sql`COALESCE(team.name, 'No team')`;
+  }
+
+  if (group === "project") {
+    return Prisma.sql`project.name`;
+  }
+
+  if (group === "status") {
+    return Prisma.sql`status.name`;
+  }
+
+  if (group === "assignee") {
+    return Prisma.sql`COALESCE(assignee.name, 'Unassigned')`;
+  }
+
+  return Prisma.sql`''`;
+}
+
+function buildOrderSql(sort: DashboardSort, dir: DashboardDir, group: DashboardGroup | "") {
+  const direction = dir === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
+  const parts: Prisma.Sql[] = [];
+
+  if (group === "team") {
+    parts.push(Prisma.sql`COALESCE(team.name, 'No team') ASC`);
+  } else if (group === "project") {
+    parts.push(Prisma.sql`project.name ASC`);
+  } else if (group === "status") {
+    parts.push(Prisma.sql`status.position ASC`, Prisma.sql`status.name ASC`);
+  } else if (group === "assignee") {
+    parts.push(Prisma.sql`COALESCE(assignee.name, 'Unassigned') ASC`);
+  }
+
+  if (sort === "work") {
+    parts.push(Prisma.sql`project.key ${direction}`, Prisma.sql`issue.number ${direction}`);
+  } else if (sort === "assignee") {
+    parts.push(Prisma.sql`COALESCE(assignee.name, 'Unassigned') ${direction}`);
+  } else if (sort === "reporter") {
+    parts.push(Prisma.sql`reporter.name ${direction}`);
+  } else if (sort === "priority") {
+    parts.push(Prisma.sql`issue.priority ${direction}`);
+  } else if (sort === "status") {
+    parts.push(Prisma.sql`status.position ${direction}`, Prisma.sql`status.name ${direction}`);
+  } else if (sort === "resolution") {
+    parts.push(
+      Prisma.sql`CASE WHEN status.category = 'DONE' THEN 'Done' ELSE 'Unresolved' END ${direction}`,
+    );
+  } else if (sort === "created") {
+    parts.push(Prisma.sql`issue."createdAt" ${direction}`);
+  } else {
+    parts.push(Prisma.sql`issue."updatedAt" ${direction}`);
+  }
+
+  parts.push(Prisma.sql`issue."updatedAt" DESC`, Prisma.sql`issue.number DESC`);
+  return Prisma.join(parts, ", ");
+}
+
+function escapeLike(value: string) {
+  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
 }
 
 function normalizeDashboardQuery(input: DashboardTaskQuery): {
@@ -184,7 +382,8 @@ function normalizeDashboardQuery(input: DashboardTaskQuery): {
   group: DashboardGroup | "";
 } {
   const sort = normalizeSort(input.sort);
-  const dir: DashboardDir = input.dir === "asc" || input.dir === "desc" ? input.dir : sort === "created" || sort === "updated" ? "desc" : "asc";
+  const dir: DashboardDir =
+    input.dir === "asc" || input.dir === "desc" ? input.dir : sort === "created" || sort === "updated" ? "desc" : "asc";
   const group = dashboardGroups.includes(input.group as DashboardGroup) ? (input.group as DashboardGroup) : "";
 
   return {
@@ -217,69 +416,6 @@ function normalizeSort(value: string | undefined): DashboardSort {
   return dashboardSorts.includes(value as DashboardSort) ? (value as DashboardSort) : "updated";
 }
 
-function toTask(issue: {
-  id: string;
-  number: number;
-  title: string;
-  type: string;
-  priority: string;
-  dueAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-  status: { name: string; category: string; position: number };
-  assignee: { id: string; name: string } | null;
-  reporter: { name: string };
-  project: { id: string; key: string; name: string; team: { id: string; name: string } | null };
-}): TaskRow {
-  return {
-    id: issue.id,
-    number: issue.number,
-    title: issue.title,
-    type: issue.type,
-    priority: issue.priority,
-    projectId: issue.project.id,
-    projectKey: issue.project.key,
-    projectName: issue.project.name,
-    teamId: issue.project.team?.id ?? "",
-    teamName: issue.project.team?.name ?? "",
-    assigneeId: issue.assignee?.id ?? "",
-    assignee: issue.assignee?.name ?? "",
-    reporter: issue.reporter.name,
-    status: issue.status.name,
-    category: issue.status.category,
-    statusPosition: issue.status.position,
-    resolution: issue.status.category === "DONE" ? "Done" : "Unresolved",
-    dueAt: issue.dueAt ? issue.dueAt.toISOString().slice(0, 10) : null,
-    createdAt: issue.createdAt.toISOString(),
-    updatedAt: issue.updatedAt.toISOString(),
-  };
-}
-
-function uniqueTeams(projects: { team: { id: string; name: string } | null }[]) {
-  const teams = new Map<string, { id: string; name: string }>();
-
-  for (const project of projects) {
-    if (project.team) {
-      teams.set(project.team.id, project.team);
-    }
-  }
-
-  return [...teams.values()].sort((left, right) => left.name.localeCompare(right.name));
-}
-
-function uniqueStatuses(rows: TaskRow[]) {
-  const positions = new Map<string, number>();
-
-  for (const row of rows) {
-    const current = positions.get(row.status);
-    positions.set(row.status, current == null ? row.statusPosition : Math.min(current, row.statusPosition));
-  }
-
-  return [...positions.entries()]
-    .sort((left, right) => left[1] - right[1] || left[0].localeCompare(right[0]))
-    .map(([name]) => name);
-}
-
 function uniquePeople(members: { user: { id: string; name: string } }[]) {
   const people = new Map<string, string>();
 
@@ -290,79 +426,4 @@ function uniquePeople(members: { user: { id: string; name: string } }[]) {
   return [...people.entries()]
     .map(([id, name]) => ({ id, name }))
     .sort((left, right) => left.name.localeCompare(right.name));
-}
-
-function searchText(row: TaskRow) {
-  return [row.title, `${row.projectKey}-${row.number}`, row.projectName, row.teamName, row.assignee, row.reporter, row.status]
-    .join(" ")
-    .toLowerCase();
-}
-
-function groupLabel(row: TaskRow, group: DashboardGroup) {
-  if (group === "team") {
-    return row.teamName || "No team";
-  }
-
-  if (group === "project") {
-    return row.projectName;
-  }
-
-  if (group === "status") {
-    return row.status;
-  }
-
-  return row.assignee || "Unassigned";
-}
-
-function compareTasks(left: TaskRow, right: TaskRow, sort: DashboardSort, dir: DashboardDir, group: DashboardGroup | "") {
-  if (group) {
-    const grouped = groupLabel(left, group).localeCompare(groupLabel(right, group));
-
-    if (grouped !== 0) {
-      return grouped;
-    }
-  }
-
-  const primary = compareBy(left, right, sort);
-  const signed = dir === "desc" ? -primary : primary;
-
-  if (signed !== 0) {
-    return signed;
-  }
-
-  const updated = right.updatedAt.localeCompare(left.updatedAt);
-  return updated !== 0 ? updated : right.number - left.number;
-}
-
-function compareBy(left: TaskRow, right: TaskRow, sort: DashboardSort) {
-  if (sort === "work") {
-    const key = left.projectKey.localeCompare(right.projectKey);
-    return key !== 0 ? key : left.number - right.number;
-  }
-
-  if (sort === "assignee") {
-    return (left.assignee || "Unassigned").localeCompare(right.assignee || "Unassigned");
-  }
-
-  if (sort === "reporter") {
-    return left.reporter.localeCompare(right.reporter);
-  }
-
-  if (sort === "priority") {
-    return (priorityRank[left.priority] ?? 0) - (priorityRank[right.priority] ?? 0);
-  }
-
-  if (sort === "status") {
-    return left.statusPosition - right.statusPosition || left.status.localeCompare(right.status);
-  }
-
-  if (sort === "resolution") {
-    return left.resolution.localeCompare(right.resolution);
-  }
-
-  if (sort === "created") {
-    return left.createdAt.localeCompare(right.createdAt);
-  }
-
-  return left.updatedAt.localeCompare(right.updatedAt);
 }

@@ -19,7 +19,7 @@ Each project has a message board. Members can post a message and comment on it. 
 docker compose up --build
 ```
 
-Open http://localhost:3000 and create the workspace. Uploaded files are stored in `./data/uploads`.
+Open http://localhost:3000 and create the workspace. Uploaded files are stored in `./data/uploads` by default (`STORAGE=local`). For multiple app instances, set `STORAGE=s3` and the `S3_*` variables (MinIO works), and set `TRUST_PROXY=1` only behind a reverse proxy you control.
 
 ## Local development
 

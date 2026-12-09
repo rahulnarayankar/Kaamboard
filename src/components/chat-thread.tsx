@@ -44,7 +44,9 @@ export function ChatThread({
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const toneRef = useRef(messageTone);
+  const messagesRef = useRef(messages);
   toneRef.current = messageTone;
+  messagesRef.current = messages;
 
   useEffect(() => {
     setMessages(initial);
@@ -71,43 +73,88 @@ export function ChatThread({
 
   useEffect(() => {
     let stopped = false;
-    const timer = window.setInterval(async () => {
+
+    async function pull() {
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+
       try {
-        const response = await fetch(`/api/chat/rooms/${roomId}`);
+        const after = messagesRef.current.at(-1)?.id ?? "";
+        const pollIds = messagesRef.current
+          .filter((message) => message.poll)
+          .map((message) => message.id)
+          .join(",");
+        const params = new URLSearchParams({ sync: "1" });
+
+        if (after) {
+          params.set("after", after);
+        }
+
+        if (pollIds) {
+          params.set("pollIds", pollIds);
+        }
+
+        const response = await fetch(`/api/chat/rooms/${roomId}?${params}`);
 
         if (!response.ok || stopped) {
           return;
         }
 
-        const data = (await response.json()) as { messages?: ChatLine[] };
+        const data = (await response.json()) as { messages?: ChatLine[]; polls?: ChatLine[] };
 
-        if (!data.messages || stopped) {
+        if (stopped) {
           return;
         }
 
         setMessages((current) => {
-          const next = data.messages ?? [];
+          let next = current;
+          const incoming = data.messages ?? [];
+          const polls = data.polls ?? [];
 
-          if (fingerprint(current) === fingerprint(next)) {
-            return current;
+          if (incoming.length > 0) {
+            const merged = [...current];
+
+            for (const message of incoming) {
+              if (!merged.some((item) => item.id === message.id)) {
+                merged.push(message);
+              }
+            }
+
+            if (incoming.some((message) => message.author.id !== currentUserId)) {
+              playMessageTone(toneRef.current);
+            }
+
+            next = merged;
           }
 
-          if (next.some((message) => !current.some((item) => item.id === message.id) && message.author.id !== currentUserId)) {
-            playMessageTone(toneRef.current);
+          if (polls.length > 0) {
+            next = next.map((message) => polls.find((item) => item.id === message.id) ?? message);
           }
 
-          return next;
+          return fingerprint(current) === fingerprint(next) ? current : next;
         });
       } catch {
         // The next poll retries. A failed refresh should not clear the thread.
       }
+    }
+
+    const timer = window.setInterval(() => {
+      void pull();
     }, 4000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void pull();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       stopped = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [roomId]);
+  }, [roomId, currentUserId]);
 
   function remember(message: ChatLine) {
     setMessages((current) => {

@@ -1,4 +1,4 @@
-import { getCurrentUser, loginAccount, setSessionCookie } from "@/lib/auth";
+import { loginAccount, setSessionCookie } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
 import { AuthError } from "@/lib/errors";
 import { jsonFromError, readJson } from "@/lib/http";
@@ -14,20 +14,20 @@ import { loginSchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
   try {
-    await getCurrentUser();
     assertSameOrigin(request);
     const input = loginSchema.parse(await readJson(request));
+    const db = getPrisma();
     const key = loginRateKey(clientAddress(request), input.email);
-    assertLoginAllowed(key);
+    await assertLoginAllowed(key, db);
 
     try {
-      const result = await loginAccount(getPrisma(), input);
-      clearLoginFailures(key);
+      const result = await loginAccount(db, input);
+      await clearLoginFailures(key, db);
       await setSessionCookie(result.token, result.expiresAt);
       return Response.json({ user: result.user });
     } catch (error) {
       if (error instanceof AuthError && error.status === 401) {
-        recordLoginFailure(key);
+        await recordLoginFailure(key, db);
       }
 
       throw error;

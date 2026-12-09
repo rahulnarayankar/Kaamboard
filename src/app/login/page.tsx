@@ -4,13 +4,13 @@ import { connection } from "next/server";
 import { LoginForm } from "@/components/login-form";
 import { LoginWindow } from "@/components/login-window";
 import { AuthFields } from "@/components/screen";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, safeNextPath } from "@/lib/auth";
 
 export const metadata = {
   title: "Sign in · Kaamboard",
 };
 
-export default function LoginPage() {
+export default function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   return (
     <Suspense
       fallback={
@@ -19,21 +19,23 @@ export default function LoginPage() {
         </LoginWindow>
       }
     >
-      <LoginGate />
+      <LoginGate searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function LoginGate() {
+async function LoginGate({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   await connection();
+  const query = await searchParams;
+  const next = safeNextPath(query.next);
 
   if (await getCurrentUser()) {
-    redirect("/dashboard");
+    redirect(next);
   }
 
   return (
     <LoginWindow>
-      <LoginForm />
+      <LoginForm next={next} />
     </LoginWindow>
   );
 }

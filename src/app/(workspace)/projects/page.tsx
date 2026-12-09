@@ -1,13 +1,11 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { connection } from "next/server";
-import { AccountFrame, PageHeading, PageLoading, SignedOut } from "@/components/account-frame";
+import { PageHeading, PageLoading } from "@/components/account-frame";
+import { ProjectCard } from "@/components/project-card";
 import { ProjectForm } from "@/components/project-form";
-import { cardClass, linkClass } from "@/components/screen";
+import { cardClass } from "@/components/screen";
 import { requireCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
-import { AuthError } from "@/lib/errors";
-import { formatWhen } from "@/lib/format";
 import { canCreateProject } from "@/lib/permissions";
 import { listProjects } from "@/lib/projects";
 
@@ -25,86 +23,72 @@ export default function ProjectsPage() {
 
 async function ProjectsPanel() {
   await connection();
-
-  let actor: Awaited<ReturnType<typeof requireCurrentUser>>;
-
-  try {
-    actor = await requireCurrentUser();
-  } catch (error) {
-    if (error instanceof AuthError) {
-      return (
-        <SignedOut
-          label="Projects"
-          title="You are not signed in"
-          lede="Sign in to see the projects you belong to."
-        />
-      );
-    }
-
-    throw error;
-  }
-
+  const actor = await requireCurrentUser();
   const projects = await listProjects(getPrisma(), actor);
   const canCreate = canCreateProject(actor.role);
+  const active = projects.filter((project) => !project.archivedAt);
+  const archived = projects.filter((project) => project.archivedAt);
 
   return (
-    <AccountFrame nav current="projects" user={{ name: actor.name, email: actor.email }}>
-      <PageHeading title={actor.workspaceName} />
+    <>
+      <PageHeading
+        title={actor.workspaceName}
+        action={
+          <p className="text-sm text-slate">
+            {active.length} active
+            {archived.length > 0 ? ` · ${archived.length} archived` : ""}
+          </p>
+        }
+      />
+
       {canCreate ? (
         <section className={`${cardClass} mt-6 p-6 sm:p-8`}>
           <h2 className="text-lg font-semibold">New project</h2>
-          <ProjectForm />
+          <p className="mt-1 text-sm text-slate">Create a board, invite people, and start tracking work.</p>
+          <div className="mt-4">
+            <ProjectForm />
+          </div>
         </section>
       ) : null}
+
       <section className="mt-8">
-        <h2 className="text-lg font-semibold text-ink">Your projects</h2>
-        {projects.length === 0 ? (
-          <p className="mt-3 text-slate">
-            {canCreate ? "Create a project to get started." : "You are not on a project yet."}
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold text-ink">Your projects</h2>
+            <p className="mt-1 text-sm text-slate">Open a project to work the board, backlog, or issue list.</p>
+          </div>
+        </div>
+
+        {active.length === 0 ? (
+          <div className={`${cardClass} mt-4 p-8 text-center`}>
+            <p className="text-base font-medium text-ink">
+              {canCreate ? "No projects yet" : "You are not on a project yet"}
+            </p>
+            <p className="mt-2 text-sm text-slate">
+              {canCreate
+                ? "Use New project above to create the first one."
+                : "Ask a workspace owner to add you to a project."}
+            </p>
+          </div>
         ) : (
-          <ul className="mt-3 grid gap-3">
-            {projects.map((project) => (
-              <li key={project.id} className={`${cardClass} p-5`}>
-                <Link href={`/projects/${project.id}/issues`} className="block">
-                  <p className="text-sm font-medium text-slate">{project.key}</p>
-                  <h3 className="mt-1 text-xl font-semibold">{project.name}</h3>
-                  {project.description ? (
-                    <p className="mt-2 text-sm leading-6 text-slate">{project.description}</p>
-                  ) : null}
-                  <p className="mt-2 text-sm text-slate">
-                    {project.owners.length > 1 ? "Owners" : "Owner"}
-                    {" · "}
-                    {project.owners.length > 0 ? project.owners.join(", ") : "Not set"}
-                    {project.teamName ? ` · Team ${project.teamName}` : ""}
-                  </p>
-                  <p className="mt-1 text-sm text-slate">Created · {formatWhen(project.createdAt)}</p>
-                </Link>
-                <div className="mt-3 flex items-center justify-between gap-3 text-sm text-slate">
-                  <p>
-                    {project.role === "OWNER" ? "Owner" : "Member"}
-                    {project.archivedAt ? " · Archived" : ""}
-                  </p>
-                  <span className="flex items-center gap-3">
-                    <Link href={`/projects/${project.id}/board`} className={linkClass}>
-                      Board
-                    </Link>
-                    <Link href={`/projects/${project.id}/backlog`} className={linkClass}>
-                      Backlog
-                    </Link>
-                    <Link href={`/projects/${project.id}/messages`} className={linkClass}>
-                      Messages
-                    </Link>
-                    <Link href={`/projects/${project.id}/settings`} className={linkClass}>
-                      Settings
-                    </Link>
-                  </span>
-                </div>
-              </li>
+          <ul className="mt-4 grid gap-4 lg:grid-cols-2">
+            {active.map((project) => (
+              <ProjectCard key={project.id} project={project} />
             ))}
           </ul>
         )}
       </section>
-    </AccountFrame>
+
+      {archived.length > 0 ? (
+        <section className="mt-10">
+          <h2 className="text-base font-semibold text-ink">Archived</h2>
+          <ul className="mt-3 grid gap-4 lg:grid-cols-2">
+            {archived.map((project) => (
+              <ProjectCard key={project.id} project={project} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
   );
 }

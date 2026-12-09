@@ -18,10 +18,18 @@ export function createPrismaClient(connectionString = readEnv("DATABASE_URL")) {
   return new PrismaClient({ adapter });
 }
 
+function clientLooksFresh(client: PrismaClient) {
+  return (
+    typeof client.chatRoom?.upsert === "function" &&
+    typeof client.mailOutbox?.create === "function" &&
+    typeof client.rateLimitBucket?.findUnique === "function"
+  );
+}
+
 export function getPrisma() {
   const current = globalForPrisma.prisma;
 
-  if (!current?.chatRoom || globalForPrisma.clientId !== PrismaClient) {
+  if (!current || !clientLooksFresh(current) || globalForPrisma.clientId !== PrismaClient) {
     globalForPrisma.prisma = createPrismaClient();
     globalForPrisma.clientId = PrismaClient;
 

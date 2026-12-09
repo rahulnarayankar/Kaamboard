@@ -7,7 +7,7 @@ import { postJson } from "@/lib/post-json";
 const fieldClass =
   "h-10 w-full rounded-lg border border-ink/15 bg-canvas px-3 text-sm text-ink outline-none transition [color-scheme:light] placeholder:text-slate/60 focus:border-teal focus:bg-white focus:ring-2 focus:ring-teal/20";
 
-export function LoginForm() {
+export function LoginForm({ next = "/dashboard" }: { next?: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -36,7 +36,7 @@ export function LoginForm() {
       return;
     }
 
-    router.push("/dashboard");
+    router.push(next);
     router.refresh();
   }
 

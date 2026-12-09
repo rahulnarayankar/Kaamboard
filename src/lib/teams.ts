@@ -1,11 +1,14 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { requireCurrentUser } from "@/lib/auth";
-import { AuthError } from "@/lib/errors";
+import type { Actor } from "@/lib/auth";
+import { AuthError, isUniqueViolation } from "@/lib/errors";
 import { canCreateTeam, canViewWorkspace } from "@/lib/permissions";
 import type { CreateTeamInput } from "@/lib/validation";
 
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
-
+/**
+ * Teams group people for chat and can tag projects (Project.teamId).
+ * Joining a team does not grant project access — only ProjectMember does.
+ * Dashboard ?team= filters issues by that project tag.
+ */
 function requireMember(actor: Actor) {
   if (!canViewWorkspace(actor.role)) {
     throw new AuthError("Sign in to continue.", 401);
@@ -41,15 +44,6 @@ export async function createTeam(db: PrismaClient, actor: Actor, input: CreateTe
   }
 
   const name = input.name.trim();
-  const existing = await db.team.findFirst({
-    where: { workspaceId: actor.workspaceId, name: { equals: name, mode: "insensitive" } },
-    select: { id: true },
-  });
-
-  if (existing) {
-    throw new AuthError("A team with that name already exists.", 400);
-  }
-
   const requested = [...new Set([actor.id, ...(input.memberIds ?? [])])];
   const people = await db.membership.findMany({
     where: { workspaceId: actor.workspaceId, userId: { in: requested } },
@@ -60,17 +54,23 @@ export async function createTeam(db: PrismaClient, actor: Actor, input: CreateTe
     throw new AuthError("Choose people from this workspace.", 400);
   }
 
-  const team = await db.team.create({
-    data: {
-      name,
-      workspaceId: actor.workspaceId,
-      createdById: actor.id,
-      members: { create: people.map((person) => ({ userId: person.userId })) },
-    },
-    select: { id: true, name: true },
-  });
+  try {
+    return await db.team.create({
+      data: {
+        name,
+        workspaceId: actor.workspaceId,
+        createdById: actor.id,
+        members: { create: people.map((person) => ({ userId: person.userId })) },
+      },
+      select: { id: true, name: true },
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new AuthError("A team with that name already exists.", 400);
+    }
 
-  return team;
+    throw error;
+  }
 }
 
 export async function deleteTeam(db: PrismaClient, actor: Actor, teamId: string) {

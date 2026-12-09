@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
+import { DialogCloseButton } from "@/components/dialog-close-button";
 import { inputClass, primaryButtonClass } from "@/components/screen";
 import { postJson } from "@/lib/post-json";
 
@@ -100,9 +101,7 @@ export function ChatAdd({
           >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">Add people</h2>
-              <button type="button" className="text-sm font-medium text-slate" onClick={() => setOpen(false)}>
-                Close
-              </button>
+              <DialogCloseButton onClick={() => setOpen(false)} />
             </div>
             {addsHere ? null : (
               <label className="mt-4 block text-sm font-medium text-slate">

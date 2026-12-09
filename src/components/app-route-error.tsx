@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { AccountFrame } from "@/components/account-frame";
 import { cardClass, primaryButtonClass } from "@/components/screen";
 
 export function AppRouteError({
@@ -18,7 +17,7 @@ export function AppRouteError({
   }, [error]);
 
   return (
-    <AccountFrame nav>
+    <>
       <p className="text-sm font-medium text-slate">{label}</p>
       <section className={`${cardClass} mt-4 p-6 sm:p-8`}>
         <h1 className="text-2xl font-semibold tracking-tight">Something went wrong</h1>
@@ -27,6 +26,6 @@ export function AppRouteError({
           Try again
         </button>
       </section>
-    </AccountFrame>
+    </>
   );
 }

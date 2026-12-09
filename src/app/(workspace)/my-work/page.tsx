@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { AccountFrame, PageHeading, PageLoading, SignedOut } from "@/components/account-frame";
+import { PageHeading, PageLoading } from "@/components/account-frame";
 import { NotificationList } from "@/components/notification-list";
 import { cardClass } from "@/components/screen";
+import { StatusCount, type CountTone } from "@/components/status-count";
 import { requireCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
-import { AuthError } from "@/lib/errors";
 import { formatDay } from "@/lib/format";
 import { listMyWork } from "@/lib/my-work";
 import { listNotifications } from "@/lib/notifications";
@@ -18,7 +18,7 @@ export const metadata = {
 
 export default function MyWorkPage() {
   return (
-    <Suspense fallback={<PageLoading label="Loading your work…" current="my-work" shape="work" />}>
+    <Suspense fallback={<PageLoading label="Loading your work…" shape="work" />}>
       <MyWorkPanel />
     </Suspense>
   );
@@ -27,19 +27,7 @@ export default function MyWorkPage() {
 async function MyWorkPanel() {
   await connection();
 
-  let actor: Awaited<ReturnType<typeof requireCurrentUser>>;
-
-  try {
-    actor = await requireCurrentUser();
-  } catch (error) {
-    if (error instanceof AuthError) {
-      return (
-        <SignedOut label="My work" title="You are not signed in" lede="Sign in to see the work assigned to you." />
-      );
-    }
-
-    throw error;
-  }
+  const actor = await requireCurrentUser();
 
   const allowed = canViewWorkspace(actor.role);
   const db = getPrisma();
@@ -47,7 +35,7 @@ async function MyWorkPanel() {
   const notes = allowed ? await listNotifications(db, actor) : [];
 
   return (
-    <AccountFrame nav current="my-work" user={{ name: actor.name, email: actor.email }}>
+    <>
       <PageHeading title="My work" />
       <section className={`${cardClass} mt-6 p-5 sm:p-6`}>
         <h2 className="text-lg font-semibold">Notifications</h2>
@@ -60,9 +48,9 @@ async function MyWorkPanel() {
       ) : (
         groups.map((group) => (
           <section key={group.id} className={`${cardClass} mt-4 p-5 sm:p-6`}>
-            <h2 className="text-lg font-semibold">
-              {group.title}
-              <span className="ml-2 text-sm font-medium text-slate">{group.issues.length}</span>
+            <h2 className="flex items-center gap-2 text-lg font-semibold">
+              <span>{group.title}</span>
+              <StatusCount count={group.issues.length} tone={workTone(group.id)} unit="issue" />
             </h2>
             <ul className="mt-4 grid gap-3">
               {group.issues.map((issue) => (
@@ -88,6 +76,26 @@ async function MyWorkPanel() {
           </section>
         ))
       )}
-    </AccountFrame>
+    </>
   );
+}
+
+function workTone(id: string): CountTone {
+  if (id === "overdue") {
+    return "rose";
+  }
+
+  if (id === "today") {
+    return "amber";
+  }
+
+  if (id === "week") {
+    return "sky";
+  }
+
+  if (id === "done") {
+    return "emerald";
+  }
+
+  return "slate";
 }

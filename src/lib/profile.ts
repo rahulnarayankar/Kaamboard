@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { requireCurrentUser } from "@/lib/auth";
+import type { Actor } from "@/lib/auth";
 import { AuthError } from "@/lib/errors";
-import { canUseChat } from "@/lib/permissions";
+import { canViewPeople } from "@/lib/permissions";
 import {
   contentDisposition,
   maxUploadBytes,
@@ -11,8 +11,6 @@ import {
   saveStoredFile,
 } from "@/lib/storage";
 import type { ProfileInput } from "@/lib/validation";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 const profileSelect = {
   id: true,
@@ -139,7 +137,7 @@ export async function openAvatar(db: PrismaClient, actor: Actor, userId: string)
 }
 
 function requireProfile(actor: Actor) {
-  if (!canUseChat(actor.role)) {
+  if (!canViewPeople(actor.role)) {
     throw new AuthError("Sign in to continue.", 401);
   }
 }

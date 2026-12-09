@@ -1,34 +1,27 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { requireCurrentUser } from "@/lib/auth";
+import {
+  projectMemberWhere,
+  requireMessagePoster,
+  requireMessageReader,
+  requireProjectRole,
+  visibleProjectWhere,
+} from "@/lib/access";
+import type { Actor } from "@/lib/auth";
 import { AuthError } from "@/lib/errors";
-import { canPostMessages, canReadMessages, canReadProject, type ProjectRole } from "@/lib/permissions";
 import type { CreateMessageInput, MessageCommentInput } from "@/lib/validation";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 const personSelect = { select: { id: true, name: true } } as const;
 
 async function projectAccess(db: PrismaClient, actor: Actor, projectId: string) {
-  const project = await db.project.findFirst({
-    where: { id: projectId, workspaceId: actor.workspaceId, members: { some: { userId: actor.id } } },
+  const role = await requireProjectRole(db, actor, projectId);
+  const project = await db.project.findFirstOrThrow({
+    where: projectMemberWhere(actor, projectId),
     include: {
       team: { select: { name: true } },
-      members: { where: { userId: actor.id }, select: { role: true } },
     },
   });
-  const role = project?.members[0]?.role ?? null;
 
-  if (!project || !canReadProject(role)) {
-    throw new AuthError("That project was not found.", 404);
-  }
-
-  return { project, role: role as ProjectRole };
-}
-
-function requirePoster(role: ProjectRole) {
-  if (!canPostMessages(role)) {
-    throw new AuthError("You cannot post messages in this project.", 403);
-  }
+  return { project, role };
 }
 
 export async function listMessages(db: PrismaClient, actor: Actor, projectId: string) {
@@ -61,7 +54,7 @@ export async function listMessages(db: PrismaClient, actor: Actor, projectId: st
 
 export async function createMessage(db: PrismaClient, actor: Actor, projectId: string, input: CreateMessageInput) {
   const { role } = await projectAccess(db, actor, projectId);
-  requirePoster(role);
+  requireMessagePoster(role);
   const message = await db.message.create({
     data: {
       projectId,
@@ -78,7 +71,7 @@ export async function getMessage(db: PrismaClient, actor: Actor, messageId: stri
   const message = await db.message.findFirst({
     where: {
       id: messageId,
-      project: { workspaceId: actor.workspaceId, members: { some: { userId: actor.id } } },
+      project: visibleProjectWhere(actor),
     },
     include: {
       author: personSelect,
@@ -93,12 +86,14 @@ export async function getMessage(db: PrismaClient, actor: Actor, messageId: stri
   });
   const role = message?.project.members[0]?.role ?? null;
 
-  if (!message || !canReadMessages(role)) {
+  if (!message) {
     throw new AuthError("That message was not found.", 404);
   }
 
+  requireMessageReader(role);
+
   return {
-    role: role as ProjectRole,
+    role: role!,
     project: {
       id: message.project.id,
       name: message.project.name,
@@ -124,7 +119,7 @@ export async function getMessage(db: PrismaClient, actor: Actor, messageId: stri
 
 export async function addMessageComment(db: PrismaClient, actor: Actor, messageId: string, input: MessageCommentInput) {
   const loaded = await getMessage(db, actor, messageId);
-  requirePoster(loaded.role);
+  requireMessagePoster(loaded.role);
   const comment = await db.messageComment.create({
     data: { messageId: loaded.message.id, authorId: actor.id, body: input.body },
     include: { author: personSelect },

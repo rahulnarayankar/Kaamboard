@@ -1,9 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { requireCurrentUser } from "@/lib/auth";
+import type { Actor } from "@/lib/auth";
 import { AuthError } from "@/lib/errors";
 import { canViewWorkspace } from "@/lib/permissions";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 export async function listWorkspaceMembers(db: PrismaClient, actor: Actor) {
   if (!canViewWorkspace(actor.role)) {

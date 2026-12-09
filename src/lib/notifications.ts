@@ -1,10 +1,8 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { requireCurrentUser } from "@/lib/auth";
+import type { Actor } from "@/lib/auth";
 import { AuthError } from "@/lib/errors";
-import { sendMail } from "@/lib/mail";
+import { flushMailOutbox, queueMail } from "@/lib/mail";
 import { mentionedUserIds } from "@/lib/mentions";
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 export async function notifyMentions(
   db: PrismaClient,
@@ -33,7 +31,11 @@ export async function notifyMentions(
     await db.notification.create({
       data: { userId, actorId: actor.id, issueId: issue.id, body: text },
     });
-    await sendMail({ to: person.user.email, subject: text, text: `${text}\n\n${body}` });
+    await queueMail(db, { to: person.user.email, subject: text, text: `${text}\n\n${body}` });
+  }
+
+  if (ids.length > 0) {
+    void flushMailOutbox(db).catch((error) => console.error(error));
   }
 
   return ids.length;

@@ -1,41 +1,28 @@
-import { requireCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
-import { jsonFromError, readJson } from "@/lib/http";
+import { withActor, withMutation } from "@/lib/http";
 import { createInvite, listInvites } from "@/lib/invites";
-import { assertSameOrigin } from "@/lib/origin";
 import { inviteSchema } from "@/lib/validation";
 
-export async function GET() {
-  try {
-    const actor = await requireCurrentUser();
-    const invites = await listInvites(getPrisma(), actor);
+export const GET = withActor(async ({ actor }) => {
+  const invites = await listInvites(getPrisma(), actor);
 
-    return Response.json({
-      invites: invites.map((invite) => ({
-        ...invite,
-        expiresAt: invite.expiresAt.toISOString(),
-      })),
-    });
-  } catch (error) {
-    return jsonFromError(error);
-  }
-}
+  return Response.json({
+    invites: invites.map((invite) => ({
+      ...invite,
+      expiresAt: invite.expiresAt.toISOString(),
+    })),
+  });
+});
 
-export async function POST(request: Request) {
-  try {
-    const actor = await requireCurrentUser();
-    assertSameOrigin(request);
-    const input = inviteSchema.parse(await readJson(request));
-    const result = await createInvite(getPrisma(), actor, input);
+export const POST = withMutation(async ({ actor, body }) => {
+  const input = inviteSchema.parse(body);
+  const result = await createInvite(getPrisma(), actor, input);
 
-    return Response.json({
-      invite: {
-        ...result.invite,
-        expiresAt: result.invite.expiresAt.toISOString(),
-      },
-      url: result.url,
-    });
-  } catch (error) {
-    return jsonFromError(error);
-  }
-}
+  return Response.json({
+    invite: {
+      ...result.invite,
+      expiresAt: result.invite.expiresAt.toISOString(),
+    },
+    url: result.url,
+  });
+});

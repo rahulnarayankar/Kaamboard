@@ -1,26 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { SidebarId } from "@/components/app-sidebar";
 import { headerButtonClass, primaryButtonBlockClass, cardClass } from "@/components/screen";
 import { AccountSkeleton, PageSkeleton, type PageShape } from "@/components/skeleton";
 
-type NavId = SidebarId;
-
-export function AccountFrame({
-  action,
-  nav = false,
-  children,
-}: {
-  action?: ReactNode;
-  user?: { name: string; email: string };
-  nav?: boolean;
-  current?: NavId;
-  children: ReactNode;
-}) {
-  if (nav) {
-    return children;
-  }
-
+/** Standalone chrome for signed-out / auth-adjacent screens outside the workspace shell. */
+export function AccountFrame({ action, children }: { action?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-1 flex-col">
       <header className="border-b border-ink/10 bg-white">
@@ -50,31 +34,19 @@ export function PageHeading({ title, action }: { title: string; action?: ReactNo
 
 export function AccountLoading() {
   return (
-    <AccountFrame nav current="account">
-      <div role="status" aria-label="Loading account">
-        <span className="sr-only">Loading account…</span>
-        <AccountSkeleton />
-      </div>
-    </AccountFrame>
+    <div role="status" aria-label="Loading account">
+      <span className="sr-only">Loading account…</span>
+      <AccountSkeleton />
+    </div>
   );
 }
 
-export function PageLoading({
-  label,
-  current = "projects",
-  shape = "projects",
-}: {
-  label: string;
-  current?: NavId;
-  shape?: PageShape;
-}) {
+export function PageLoading({ label, shape = "projects" }: { label: string; shape?: PageShape }) {
   return (
-    <AccountFrame nav current={current}>
-      <div role="status" aria-label={label}>
-        <span className="sr-only">{label}</span>
-        <PageSkeleton shape={shape} />
-      </div>
-    </AccountFrame>
+    <div role="status" aria-label={label}>
+      <span className="sr-only">{label}</span>
+      <PageSkeleton shape={shape} />
+    </div>
   );
 }
 

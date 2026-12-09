@@ -109,6 +109,9 @@ model PasswordReset {
   @@index([userId])
 }
 
+// Teams group people and can tag projects (Project.teamId).
+// They do not grant project access — that stays on ProjectMember.
+// Name uniqueness is case-insensitive via Team_workspaceId_lower_name_key.
 model Team {
   id          String       @id @default(cuid())
   name        String
@@ -256,6 +259,7 @@ model Project {
   messages    Message[]
 
   @@index([workspaceId])
+  @@index([workspaceId, archivedAt])
   @@index([teamId])
 }
 
@@ -335,6 +339,8 @@ model Issue {
   @@index([assigneeId])
   @@index([sprintId])
   @@index([parentId])
+  @@index([updatedAt])
+  @@index([dueAt])
 }
 
 model Sprint {
@@ -350,6 +356,7 @@ model Sprint {
   issues    Issue[]
 
   @@index([projectId])
+  @@index([projectId, state])
 }
 
 model Comment {
@@ -459,4 +466,28 @@ model Membership {
   createdAt   DateTime       @default(now())
 
   @@unique([userId, workspaceId])
+}
+
+/** Shared across app instances — login throttling. */
+model RateLimitBucket {
+  key      String   @id
+  failures Int      @default(0)
+  resetAt  DateTime
+
+  @@index([resetAt])
+}
+
+/** Queued outbound email — flush asynchronously so mention paths stay fast. */
+model MailOutbox {
+  id        String    @id @default(cuid())
+  to        String
+  subject   String
+  text      String
+  attempts  Int       @default(0)
+  lastError String    @default("")
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+  lockedAt  DateTime?
+
+  @@index([sentAt, createdAt])
 }

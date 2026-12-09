@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { AccountFrame, PageHeading, PageLoading, SignedOut } from "@/components/account-frame";
+import { PageHeading, PageLoading } from "@/components/account-frame";
 import { IssueActivity } from "@/components/issue-activity";
 import { IssueAttachments } from "@/components/issue-attachments";
 import { IssueComments } from "@/components/issue-comments";
@@ -31,17 +31,7 @@ async function IssuePanel({ params }: { params: Promise<{ id: string; number: st
   const { id, number } = await params;
   const parsed = Number(number);
 
-  let actor: Awaited<ReturnType<typeof requireCurrentUser>>;
-
-  try {
-    actor = await requireCurrentUser();
-  } catch (error) {
-    if (error instanceof AuthError) {
-      return <SignedOut label="Issue" title="You are not signed in" lede="Sign in to open this issue." />;
-    }
-
-    throw error;
-  }
+  const actor = await requireCurrentUser();
 
   if (!Number.isInteger(parsed) || parsed < 1) {
     return <Missing user={{ name: actor.name, email: actor.email }} />;
@@ -63,12 +53,12 @@ async function IssuePanel({ params }: { params: Promise<{ id: string; number: st
   const { issue } = result;
 
   return (
-    <AccountFrame nav current="projects" user={{ name: actor.name, email: actor.email }}>
+    <>
       <PageHeading
         title={`${result.project.key}-${issue.number} ${issue.title}`}
         action={
-          <Link href={`/projects/${result.project.id}/issues`} className={headerButtonClass}>
-            All issues
+          <Link href={`/projects/${result.project.id}/board`} className={headerButtonClass}>
+            Board
           </Link>
         }
       />
@@ -108,13 +98,13 @@ async function IssuePanel({ params }: { params: Promise<{ id: string; number: st
         <h2 className="text-lg font-semibold">Files</h2>
         <IssueAttachments issueId={issue.id} canEdit={canEdit} files={issue.attachments} />
       </section>
-    </AccountFrame>
+    </>
   );
 }
 
 function Missing({ user }: { user: { name: string; email: string } }) {
   return (
-    <AccountFrame nav current="projects" user={user}>
+    <>
       <p className="text-sm font-medium text-slate">Issue</p>
       <section className={`${cardClass} mt-4 p-6 sm:p-8`}>
         <h1 className="text-2xl font-semibold tracking-tight">Issue not found</h1>
@@ -123,6 +113,6 @@ function Missing({ user }: { user: { name: string; email: string } }) {
           Back to projects
         </Link>
       </section>
-    </AccountFrame>
+    </>
   );
 }

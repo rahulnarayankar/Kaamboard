@@ -1,15 +1,13 @@
 import bcrypt from "bcrypt";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { appLink } from "@/lib/app-link";
-import { accountInclude, openSession, toPublicUser, type requireCurrentUser } from "@/lib/auth";
+import { accountInclude, openSession, toPublicUser, type Actor } from "@/lib/auth";
 import { AuthError, isUniqueViolation } from "@/lib/errors";
 import { canInvite, canUseOneTimeLink } from "@/lib/permissions";
 import { createSessionToken, hashSessionToken } from "@/lib/session-token";
 import type { AcceptInviteInput, InviteInput } from "@/lib/validation";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
 
 function inviteMessage(invite: { usedAt: Date | null; expiresAt: Date } | null, now: Date) {
   if (!invite) {

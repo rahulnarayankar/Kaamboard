@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
+import { DialogCloseButton } from "@/components/dialog-close-button";
 import { inputClass, primaryButtonClass } from "@/components/screen";
 import { messageToneChoices, playMessageTone } from "@/lib/message-tone";
 import { sendJson } from "@/lib/post-json";
@@ -201,14 +202,9 @@ export function ChatSettings({ userId, others = [] }: { userId: string | null; o
                   </label>
                 ) : null}
               </div>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setOpen(false)}
-                className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full text-slate hover:bg-white hover:text-ink"
-              >
-                <CloseIcon />
-              </button>
+              <div className="absolute top-3 right-3 [&_button]:hover:bg-white">
+                <DialogCloseButton onClick={() => setOpen(false)} />
+              </div>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
               {!userId && !profile ? (
@@ -340,14 +336,6 @@ function Detail({ label, value, last = false }: { label: string; value: string; 
       <dt className="text-sm text-slate">{label}</dt>
       <dd className="text-sm font-medium break-all text-ink">{value}</dd>
     </div>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
   );
 }
 

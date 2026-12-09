@@ -11,6 +11,9 @@ import {
   canReadProject,
   canUseChat,
   canUseOneTimeLink,
+  canViewPeople,
+  projectCapabilities,
+  workspaceCapabilities,
 } from "@/lib/permissions";
 
 const now = new Date("2026-12-07T12:00:00Z");
@@ -73,5 +76,18 @@ describe("permission table", () => {
     expect(canUseOneTimeLink({ usedAt: null, expiresAt: later }, now)).toBe(true);
     expect(canUseOneTimeLink({ usedAt: now, expiresAt: later }, now)).toBe(false);
     expect(canUseOneTimeLink({ usedAt: null, expiresAt: earlier }, now)).toBe(false);
+  });
+
+  it("lets workspace members view people profiles", () => {
+    expect(canViewPeople("OWNER")).toBe(true);
+    expect(canViewPeople("MEMBER")).toBe(true);
+    expect(canViewPeople(null)).toBe(false);
+  });
+
+  it("exposes matching capability objects for workspace and project roles", () => {
+    expect(workspaceCapabilities("OWNER").invite).toBe(canInvite("OWNER"));
+    expect(workspaceCapabilities("MEMBER").createProject).toBe(canCreateProject("MEMBER"));
+    expect(projectCapabilities("OWNER").manageMembers).toBe(canManageProjectMembers("OWNER"));
+    expect(projectCapabilities("MEMBER").editIssues).toBe(canEditIssues("MEMBER"));
   });
 });
