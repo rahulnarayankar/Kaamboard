@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { Actor } from "@/lib/auth";
 import { AuthError } from "@/lib/errors";
@@ -69,7 +68,6 @@ async function ensureRoom(
 
 export async function listChat(db: PrismaClient, actor: Actor) {
   requireChat(actor);
-  await ensureRoom(db, { key: `ws:${actor.workspaceId}`, kind: "WORKSPACE", workspaceId: actor.workspaceId });
   const [memberships, people] = await Promise.all([
     db.teamMember.findMany({
       where: { userId: actor.id, team: { workspaceId: actor.workspaceId } },
@@ -97,10 +95,8 @@ export async function listChat(db: PrismaClient, actor: Actor) {
     where: {
       workspaceId: actor.workspaceId,
       OR: [
-        { kind: "WORKSPACE" },
         { kind: "TEAM", team: { members: { some: { userId: actor.id } } } },
         { kind: "DIRECT", OR: [{ key: { startsWith: `dm:${actor.id}:` } }, { key: { endsWith: `:${actor.id}` } }] },
-        { kind: "GROUP", members: { some: { userId: actor.id } } },
       ],
     },
     include: {
@@ -115,17 +111,7 @@ export async function listChat(db: PrismaClient, actor: Actor) {
   const names = await namesForDirects(db, rooms, actor.id);
   const listed = rooms
     .map((room) => toRoom(room, actor, names))
-    .sort((left, right) => {
-      if (left.kind === "WORKSPACE") {
-        return -1;
-      }
-
-      if (right.kind === "WORKSPACE") {
-        return 1;
-      }
-
-      return right.updatedAt.localeCompare(left.updatedAt);
-    });
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
 
   return {
     rooms: listed,
@@ -162,35 +148,8 @@ export async function openDirectChat(db: PrismaClient, actor: Actor, input: Open
   return { id: room.id };
 }
 
-export async function openGroupChat(db: PrismaClient, actor: Actor, input: OpenGroupChatInput) {
-  requireChat(actor);
-  const requested = [...new Set(input.memberIds.filter((id) => id && id !== actor.id))];
-
-  if (requested.length === 0) {
-    throw new AuthError("Choose at least one other person.", 400);
-  }
-
-  const people = await db.membership.findMany({
-    where: { workspaceId: actor.workspaceId, userId: { in: requested } },
-    select: { userId: true },
-  });
-
-  if (people.length !== requested.length) {
-    throw new AuthError("Choose people from this workspace.", 400);
-  }
-
-  const room = await db.chatRoom.create({
-    data: {
-      key: `group:${randomBytes(12).toString("hex")}`,
-      kind: "GROUP",
-      name: input.name.trim(),
-      workspaceId: actor.workspaceId,
-      members: { create: [actor.id, ...requested].map((userId) => ({ userId })) },
-    },
-    select: { id: true },
-  });
-
-  return { id: room.id };
+export async function openGroupChat(_db: PrismaClient, _actor: Actor, _input: OpenGroupChatInput) {
+  throw new AuthError("Group chats are not available. Use a team or direct message.", 400);
 }
 
 export async function getChatRoom(db: PrismaClient, actor: Actor, roomId: string) {
@@ -216,12 +175,13 @@ export async function syncChatRoom(
   db: PrismaClient,
   actor: Actor,
   roomId: string,
-  options: { after?: string; pollIds?: string[] } = {},
+  options: { after?: string; pollIds?: string[]; knownIds?: string[] } = {},
 ) {
   requireChat(actor);
   const room = await readableRoom(db, actor, roomId);
   const afterId = options.after?.trim() || "";
   const pollIds = [...new Set((options.pollIds ?? []).map((id) => id.trim()).filter(Boolean))].slice(0, 40);
+  const knownIds = [...new Set((options.knownIds ?? []).map((id) => id.trim()).filter(Boolean))].slice(0, 120);
 
   const cursor = afterId
     ? await db.chatMessage.findFirst({
@@ -251,25 +211,64 @@ export async function syncChatRoom(
           include: messageInclude,
         })
       : [];
+  const stillThere =
+    knownIds.length > 0
+      ? await db.chatMessage.findMany({
+          where: { roomId: room.id, id: { in: knownIds } },
+          select: { id: true },
+        })
+      : [];
+  const present = new Set(stillThere.map((message) => message.id));
+  const removed = knownIds.filter((id) => !present.has(id));
 
   return {
     messages: newer.map((message) => toMessage(message, actor.id)),
     polls: polls.map((message) => toMessage(message, actor.id)),
+    removed,
   };
+}
+
+export async function deleteChatMessage(db: PrismaClient, actor: Actor, messageId: string) {
+  requireChat(actor);
+  const message = await db.chatMessage.findFirst({
+    where: { id: messageId },
+    select: {
+      id: true,
+      authorId: true,
+      roomId: true,
+      image: { select: { storageKey: true } },
+    },
+  });
+
+  if (!message) {
+    throw new AuthError("That message was not found.", 404);
+  }
+
+  await readableRoom(db, actor, message.roomId);
+
+  if (message.authorId !== actor.id) {
+    throw new AuthError("You can only remove your own messages.", 403);
+  }
+
+  await db.chatMessage.delete({ where: { id: message.id } });
+  await db.chatRoom.update({ where: { id: message.roomId }, data: { updatedAt: new Date() } });
+
+  if (message.image?.storageKey) {
+    await removeStoredFile(message.image.storageKey).catch(() => undefined);
+  }
+
+  return { ok: true as const, id: message.id };
 }
 
 export async function addChatMembers(db: PrismaClient, actor: Actor, roomId: string, input: AddChatMembersInput) {
   requireChat(actor);
   const room = await readableRoom(db, actor, roomId);
 
-  if (room.kind !== "GROUP" && room.kind !== "TEAM") {
-    throw new AuthError("Start a group to add several people.", 400);
+  if (room.kind !== "TEAM") {
+    throw new AuthError("Add people from a team chat.", 400);
   }
 
-  const current =
-    room.kind === "GROUP"
-      ? await db.chatMember.findMany({ where: { roomId: room.id }, select: { userId: true } })
-      : await db.teamMember.findMany({ where: { teamId: room.teamId ?? "" }, select: { userId: true } });
+  const current = await db.teamMember.findMany({ where: { teamId: room.teamId ?? "" }, select: { userId: true } });
   const already = new Set(current.map((member) => member.userId));
   const requested = [...new Set(input.memberIds.filter((id) => id && !already.has(id)))];
 
@@ -286,22 +285,18 @@ export async function addChatMembers(db: PrismaClient, actor: Actor, roomId: str
     throw new AuthError("Choose people from this workspace.", 400);
   }
 
-  if (room.kind === "TEAM") {
-    const team = await db.team.findFirst({
-      where: { id: room.teamId ?? "", workspaceId: actor.workspaceId },
-      select: { createdById: true },
-    });
+  const team = await db.team.findFirst({
+    where: { id: room.teamId ?? "", workspaceId: actor.workspaceId },
+    select: { createdById: true },
+  });
 
-    if (!team || (actor.role !== "OWNER" && team.createdById !== actor.id)) {
-      throw new AuthError("You cannot add people to this team.", 403);
-    }
-
-    await db.teamMember.createMany({
-      data: people.map((person) => ({ teamId: room.teamId ?? "", userId: person.userId })),
-    });
-  } else {
-    await db.chatMember.createMany({ data: people.map((person) => ({ roomId: room.id, userId: person.userId })) });
+  if (!team || (actor.role !== "OWNER" && team.createdById !== actor.id)) {
+    throw new AuthError("You cannot add people to this team.", 403);
   }
+
+  await db.teamMember.createMany({
+    data: people.map((person) => ({ teamId: room.teamId ?? "", userId: person.userId })),
+  });
 
   return { id: room.id };
 }
@@ -454,10 +449,8 @@ async function readableRoom(db: PrismaClient, actor: Actor, roomId: string) {
     },
   });
   const allowed =
-    room?.kind === "WORKSPACE" ||
     (room?.kind === "TEAM" && (room.team?.members.length ?? 0) > 0) ||
-    (room?.kind === "DIRECT" && directIds(room.key).includes(actor.id)) ||
-    (room?.kind === "GROUP" && room.members.length > 0);
+    (room?.kind === "DIRECT" && directIds(room.key).includes(actor.id));
 
   if (!room || !allowed) {
     throw new AuthError("That conversation was not found.", 404);

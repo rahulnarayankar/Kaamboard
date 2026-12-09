@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { formatWhen } from "@/lib/format";
 import { playMessageTone } from "@/lib/message-tone";
-import { postJson } from "@/lib/post-json";
+import { postJson, sendJson } from "@/lib/post-json";
 
 type PollOption = { id: string; label: string; votes: number; mine: boolean };
 
@@ -85,6 +85,7 @@ export function ChatThread({
           .filter((message) => message.poll)
           .map((message) => message.id)
           .join(",");
+        const known = messagesRef.current.map((message) => message.id).join(",");
         const params = new URLSearchParams({ sync: "1" });
 
         if (after) {
@@ -95,13 +96,17 @@ export function ChatThread({
           params.set("pollIds", pollIds);
         }
 
+        if (known) {
+          params.set("known", known);
+        }
+
         const response = await fetch(`/api/chat/rooms/${roomId}?${params}`);
 
         if (!response.ok || stopped) {
           return;
         }
 
-        const data = (await response.json()) as { messages?: ChatLine[]; polls?: ChatLine[] };
+        const data = (await response.json()) as { messages?: ChatLine[]; polls?: ChatLine[]; removed?: string[] };
 
         if (stopped) {
           return;
@@ -111,9 +116,14 @@ export function ChatThread({
           let next = current;
           const incoming = data.messages ?? [];
           const polls = data.polls ?? [];
+          const removed = new Set(data.removed ?? []);
+
+          if (removed.size > 0) {
+            next = next.filter((message) => !removed.has(message.id));
+          }
 
           if (incoming.length > 0) {
-            const merged = [...current];
+            const merged = [...next];
 
             for (const message of incoming) {
               if (!merged.some((item) => item.id === message.id)) {
@@ -232,6 +242,21 @@ export function ChatThread({
     remember(result.data.message);
   }
 
+  async function removeMessage(messageId: string) {
+    setError(null);
+    const previous = messagesRef.current;
+    setMessages((current) => current.filter((message) => message.id !== messageId));
+    const result = await sendJson(`/api/chat/messages/${messageId}`, "DELETE", {});
+
+    if (!result.ok) {
+      setMessages(previous);
+      setError(result.error);
+      return;
+    }
+
+    router.refresh();
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
@@ -242,11 +267,24 @@ export function ChatThread({
             const mine = message.author.id === currentUserId;
 
             return (
-              <article key={message.id} className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
+              <article key={message.id} className={`group flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
                 {mine ? null : <Avatar name={message.author.name} image={message.author.image} size="sm" />}
                 <div className={`flex max-w-[75%] flex-col ${mine ? "items-end" : "items-start"}`}>
                   {mine ? null : <p className="mb-1 text-xs font-medium text-slate">{message.author.name}</p>}
-                  <MessageBody message={message} mine={mine} onVote={vote} />
+                  <div className={`flex items-end gap-1 ${mine ? "flex-row-reverse" : "flex-row"}`}>
+                    <MessageBody message={message} mine={mine} onVote={vote} />
+                    {mine ? (
+                      <button
+                        type="button"
+                        aria-label="Remove message"
+                        title="Remove"
+                        onClick={() => void removeMessage(message.id)}
+                        className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate opacity-0 transition group-hover:opacity-100 hover:bg-canvas hover:text-ink focus-visible:opacity-100"
+                      >
+                        <TrashIcon />
+                      </button>
+                    ) : null}
+                  </div>
                   <p className="mt-1 text-[11px] text-slate">{formatWhen(message.createdAt)}</p>
                 </div>
               </article>
@@ -514,6 +552,14 @@ function PollIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M5 19V10M12 19V5M19 19v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M5 7h14M10 11v6M14 11v6M9 7l1-2h4l1 2M8 7l1 12h6l1-12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

@@ -55,7 +55,7 @@ export async function createTeam(db: PrismaClient, actor: Actor, input: CreateTe
   }
 
   try {
-    return await db.team.create({
+    const team = await db.team.create({
       data: {
         name,
         workspaceId: actor.workspaceId,
@@ -64,6 +64,19 @@ export async function createTeam(db: PrismaClient, actor: Actor, input: CreateTe
       },
       select: { id: true, name: true },
     });
+    const room = await db.chatRoom.upsert({
+      where: { key: `team:${team.id}` },
+      create: {
+        key: `team:${team.id}`,
+        kind: "TEAM",
+        workspaceId: actor.workspaceId,
+        teamId: team.id,
+      },
+      update: {},
+      select: { id: true },
+    });
+
+    return { id: team.id, name: team.name, roomId: room.id };
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new AuthError("A team with that name already exists.", 400);

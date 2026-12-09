@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { DialogCloseButton } from "@/components/dialog-close-button";
-import { inputClass, primaryButtonClass } from "@/components/screen";
+import { primaryButtonClass } from "@/components/screen";
 import { postJson } from "@/lib/post-json";
 
 type Person = { id: string; name: string };
@@ -12,7 +12,6 @@ type Person = { id: string; name: string };
 export function ChatAdd({
   roomId,
   kind,
-  title,
   peerId,
   memberIds,
   people,
@@ -28,8 +27,7 @@ export function ChatAdd({
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const addsHere = kind === "GROUP" || kind === "TEAM";
-  const choices = people.filter((person) => (addsHere ? !memberIds.includes(person.id) : person.id !== peerId));
+  const choices = people.filter((person) => !memberIds.includes(person.id) && person.id !== peerId);
 
   useEffect(() => {
     if (!open) {
@@ -46,6 +44,10 @@ export function ChatAdd({
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
+  if (kind !== "TEAM") {
+    return null;
+  }
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -53,12 +55,9 @@ export function ChatAdd({
     setPending(true);
     setError(null);
 
-    const result = await postJson<{ room: { id: string } }>(
-      addsHere ? `/api/chat/rooms/${roomId}/members` : "/api/chat/rooms",
-      addsHere
-        ? { memberIds: selected }
-        : { name: String(form.get("name") ?? title), memberIds: peerId ? [peerId, ...selected] : selected },
-    );
+    const result = await postJson<{ room: { id: string } }>(`/api/chat/rooms/${roomId}/members`, {
+      memberIds: selected,
+    });
 
     if (!result.ok) {
       setError(result.error);
@@ -68,11 +67,6 @@ export function ChatAdd({
 
     setPending(false);
     setOpen(false);
-
-    if (!addsHere) {
-      router.push(`/chat/${result.data.room.id}`);
-    }
-
     router.refresh();
   }
 
@@ -103,12 +97,6 @@ export function ChatAdd({
               <h2 className="text-lg font-semibold">Add people</h2>
               <DialogCloseButton onClick={() => setOpen(false)} />
             </div>
-            {addsHere ? null : (
-              <label className="mt-4 block text-sm font-medium text-slate">
-                Group name
-                <input name="name" required defaultValue={title} maxLength={80} className={inputClass} />
-              </label>
-            )}
             {choices.length === 0 ? (
               <p className="mt-4 text-sm text-slate">Everyone here is already in this chat.</p>
             ) : (

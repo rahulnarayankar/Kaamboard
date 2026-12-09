@@ -9,6 +9,7 @@ import { getChatRoom, listChat } from "@/lib/chat";
 import type { Actor } from "@/lib/auth";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { AuthError } from "@/lib/errors";
+import { canCreateTeam } from "@/lib/permissions";
 
 export async function ChatShell({
   db,
@@ -38,9 +39,8 @@ export async function ChatShell({
         <ChatList
           people={people}
           teams={listed.rooms.filter((room) => room.kind === "TEAM")}
-          groups={listed.rooms.filter((room) => room.kind === "GROUP")}
-          everyone={listed.rooms.find((room) => room.kind === "WORKSPACE") ?? null}
           selfId={actor.id}
+          canCreateTeam={canCreateTeam(actor.role)}
         />
       }
     >
@@ -101,14 +101,16 @@ export async function ChatConversation({
           {subtitle ? <p className="truncate text-xs text-slate">{subtitle}</p> : null}
         </div>
         <ChatSettings userId={profileUserId} others={profileUserId ? [] : roomPeople} />
-        <ChatAdd
-          roomId={thread.room.id}
-          kind={thread.room.kind}
-          title={thread.room.title}
-          peerId={thread.room.peerId}
-          memberIds={thread.members.map((member) => member.id)}
-          people={memberships.map((membership) => membership.user)}
-        />
+        {thread.room.kind === "TEAM" ? (
+          <ChatAdd
+            roomId={thread.room.id}
+            kind={thread.room.kind}
+            title={thread.room.title}
+            peerId={thread.room.peerId}
+            memberIds={thread.members.map((member) => member.id)}
+            people={memberships.map((membership) => membership.user)}
+          />
+        ) : null}
         <Link href="/chat" className="text-sm font-medium text-teal lg:hidden">
           All
         </Link>

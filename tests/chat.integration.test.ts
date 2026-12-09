@@ -4,7 +4,19 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { registerAccount } from "@/lib/auth";
-import { addChatMembers, getChatRoom, listChat, openChatImage, openDirectChat, openGroupChat, postChatImage, postChatMessage, voteChatPoll } from "@/lib/chat";
+import {
+  addChatMembers,
+  deleteChatMessage,
+  getChatRoom,
+  listChat,
+  openChatImage,
+  openDirectChat,
+  openGroupChat,
+  postChatImage,
+  postChatMessage,
+  syncChatRoom,
+  voteChatPoll,
+} from "@/lib/chat";
 import { getPersonProfile, openAvatar, saveOwnAvatar, updateOwnProfile } from "@/lib/profile";
 import { createPrismaClient } from "@/lib/db";
 import { acceptInvite, createInvite } from "@/lib/invites";
@@ -90,7 +102,7 @@ describe("internal chat", () => {
     const adaRooms = await listChat(db, owner);
     const teamRoom = adaRooms.rooms.find((room) => room.kind === "TEAM" && room.title === "Engines");
 
-    expect(adaRooms.rooms.some((room) => room.kind === "WORKSPACE" && room.title === "Analytical Engines")).toBe(true);
+    expect(adaRooms.rooms.some((room) => room.kind === "WORKSPACE")).toBe(false);
     expect(teamRoom?.id).toBeTruthy();
     expect(team.id).toBeTruthy();
 
@@ -99,9 +111,19 @@ describe("internal chat", () => {
     await expect(getChatRoom(db, grace, teamRoom?.id ?? "")).rejects.toMatchObject({ status: 404 });
 
     const direct = await openDirectChat(db, grace, { userId: owner.id });
-    await postChatMessage(db, grace, direct.id, { body: "Hello Ada" });
+    const hello = await postChatMessage(db, grace, direct.id, { body: "Hello Ada" });
     const seen = await getChatRoom(db, owner, direct.id);
     expect(seen.messages.map((message) => message.body)).toEqual(["Hello Ada"]);
+    await expect(deleteChatMessage(db, owner, hello.message.id)).rejects.toMatchObject({ status: 403 });
+    await deleteChatMessage(db, grace, hello.message.id);
+    expect((await getChatRoom(db, owner, direct.id)).messages).toEqual([]);
+    expect(
+      (
+        await syncChatRoom(db, owner, direct.id, {
+          knownIds: [hello.message.id],
+        })
+      ).removed,
+    ).toEqual([hello.message.id]);
     await expect(openDirectChat(db, owner, { userId: owner.id })).rejects.toMatchObject({ status: 400 });
 
     const charlesInvite = await createInvite(db, owner, { email: "charles@example.com" });
@@ -115,20 +137,12 @@ describe("internal chat", () => {
       workspaceId: charlesAccount.user.workspaceId ?? "",
       workspaceName: charlesAccount.user.workspaceName ?? "",
     };
-    const group = await openGroupChat(db, grace, { name: "Homepage", memberIds: [owner.id] });
-    await postChatMessage(db, owner, group.id, { body: "In the group" });
-    const seenGroup = await getChatRoom(db, grace, group.id);
-
-    expect(seenGroup.room.title).toBe("Homepage");
-    expect(seenGroup.messages.map((message) => message.body)).toEqual(["In the group"]);
-    expect((await listChat(db, grace)).rooms.some((room) => room.kind === "GROUP" && room.title === "Homepage")).toBe(true);
-    expect((await listChat(db, charles)).rooms.some((room) => room.title === "Homepage")).toBe(false);
-    await expect(getChatRoom(db, charles, group.id)).rejects.toMatchObject({ status: 404 });
-    await expect(addChatMembers(db, charles, group.id, { memberIds: [owner.id] })).rejects.toMatchObject({ status: 404 });
-    await addChatMembers(db, grace, group.id, { memberIds: [charles.id] });
-    expect((await getChatRoom(db, charles, group.id)).room.title).toBe("Homepage");
-    await expect(addChatMembers(db, grace, group.id, { memberIds: [charles.id] })).rejects.toMatchObject({ status: 400 });
-    await expect(openGroupChat(db, grace, { name: "Empty", memberIds: [] })).rejects.toMatchObject({ status: 400 });
+    await expect(openGroupChat(db, grace, { name: "Homepage", memberIds: [owner.id] })).rejects.toMatchObject({ status: 400 });
+    expect((await listChat(db, grace)).rooms.some((room) => room.kind === "GROUP")).toBe(false);
+    await addChatMembers(db, owner, teamRoom?.id ?? "", { memberIds: [grace.id] });
+    expect((await listChat(db, grace)).rooms.some((room) => room.id === teamRoom?.id)).toBe(true);
+    await expect(addChatMembers(db, owner, teamRoom?.id ?? "", { memberIds: [grace.id] })).rejects.toMatchObject({ status: 400 });
+    await expect(addChatMembers(db, charles, teamRoom?.id ?? "", { memberIds: [owner.id] })).rejects.toMatchObject({ status: 404 });
 
     const poll = await postChatMessage(db, grace, direct.id, {
       kind: "POLL",

@@ -10,9 +10,13 @@ export const GET = withActor<{ id: string }>(async ({ request, actor, params }) 
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean);
+  const knownIds = (url.searchParams.get("known") ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
 
   if (sync) {
-    return Response.json(await syncChatRoom(getPrisma(), actor, params.id, { after, pollIds }));
+    return Response.json(await syncChatRoom(getPrisma(), actor, params.id, { after, pollIds, knownIds }));
   }
 
   return Response.json(await getChatRoom(getPrisma(), actor, params.id));
