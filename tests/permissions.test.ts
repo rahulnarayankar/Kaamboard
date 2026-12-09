@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   canCreatePasswordReset,
   canCreateProject,
+  canCreateTeam,
   canEditIssues,
   canInvite,
   canPostMessages,
   canReadMessages,
   canManageProjectMembers,
   canReadProject,
+  canUseChat,
   canUseOneTimeLink,
 } from "@/lib/permissions";
 
@@ -32,6 +34,18 @@ describe("permission table", () => {
     expect(canCreateProject("OWNER")).toBe(true);
     expect(canCreateProject("MEMBER")).toBe(false);
     expect(canCreateProject(null)).toBe(false);
+  });
+
+  it("lets workspace owners and members use chat", () => {
+    expect(canUseChat("OWNER")).toBe(true);
+    expect(canUseChat("MEMBER")).toBe(true);
+    expect(canUseChat(null)).toBe(false);
+  });
+
+  it("lets workspace owners and members create a team", () => {
+    expect(canCreateTeam("OWNER")).toBe(true);
+    expect(canCreateTeam("MEMBER")).toBe(true);
+    expect(canCreateTeam(null)).toBe(false);
   });
 
   it("lets a project owner manage members, including a workspace owner only on their own projects", () => {

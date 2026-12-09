@@ -1,7 +1,10 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { LoginForm } from "@/components/login-form";
 import { LoginWindow } from "@/components/login-window";
 import { AuthFields } from "@/components/screen";
+import { getCurrentUser } from "@/lib/auth";
 
 export const metadata = {
   title: "Sign in · Kaamboard",
@@ -16,9 +19,21 @@ export default function LoginPage() {
         </LoginWindow>
       }
     >
-      <LoginWindow>
-        <LoginForm />
-      </LoginWindow>
+      <LoginGate />
     </Suspense>
+  );
+}
+
+async function LoginGate() {
+  await connection();
+
+  if (await getCurrentUser()) {
+    redirect("/dashboard");
+  }
+
+  return (
+    <LoginWindow>
+      <LoginForm />
+    </LoginWindow>
   );
 }

@@ -26,6 +26,7 @@ export function IssueForm({ projectId, members }: { projectId: string; members: 
       description: data.get("description"),
       type: data.get("type"),
       priority: data.get("priority"),
+      points: pointsValue(data.get("points")),
       assigneeId: typeof assignee === "string" && assignee ? assignee : null,
       dueAt: typeof dueAt === "string" && dueAt ? dueAt : null,
     });
@@ -78,12 +79,23 @@ export function IssueForm({ projectId, members }: { projectId: string; members: 
         <Field label="Due date" name="dueAt">
           <input id="issue-dueAt" name="dueAt" type="date" className={inputClass} />
         </Field>
+        <Field label="Story points" name="points">
+          <input id="issue-points" name="points" type="number" min={0} max={999} className={inputClass} />
+        </Field>
       </div>
       <button type="submit" className={primaryButtonClass} disabled={pending}>
         {pending ? "Creating…" : "Create issue"}
       </button>
     </form>
   );
+}
+
+function pointsValue(value: FormDataEntryValue | null) {
+  if (typeof value !== "string" || value === "") {
+    return null;
+  }
+
+  return Number(value);
 }
 
 function Field({ label, name, children }: { label: string; name: string; children: ReactNode }) {

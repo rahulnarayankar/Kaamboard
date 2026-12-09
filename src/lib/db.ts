@@ -4,6 +4,7 @@ import { readEnv } from "@/lib/env";
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
+  clientId?: typeof PrismaClient;
 };
 
 export function createPrismaClient(connectionString = readEnv("DATABASE_URL")) {
@@ -11,11 +12,23 @@ export function createPrismaClient(connectionString = readEnv("DATABASE_URL")) {
     throw new Error("DATABASE_URL is not set.");
   }
 
-  const adapter = new PrismaPg({ connectionString });
+  // pipeline lets one connection run the next query while the previous one is still
+  // in flight. Without it, pg warns and will reject that pattern in pg 9.
+  const adapter = new PrismaPg({ connectionString, pipeline: true });
   return new PrismaClient({ adapter });
 }
 
 export function getPrisma() {
-  globalForPrisma.prisma ??= createPrismaClient();
-  return globalForPrisma.prisma;
+  const current = globalForPrisma.prisma;
+
+  if (!current?.chatRoom || globalForPrisma.clientId !== PrismaClient) {
+    globalForPrisma.prisma = createPrismaClient();
+    globalForPrisma.clientId = PrismaClient;
+
+    if (current) {
+      void current.$disconnect().catch(() => undefined);
+    }
+  }
+
+  return globalForPrisma.prisma!;
 }

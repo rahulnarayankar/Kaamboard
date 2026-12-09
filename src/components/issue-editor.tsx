@@ -23,10 +23,12 @@ export function IssueEditor({
     description: string;
     type: string;
     priority: string;
+    points: number | null;
     statusId: string;
     assigneeId: string | null;
     dueAt: string | null;
     parentId: string | null;
+    parent: { number: number; title: string } | null;
   };
   epics: { id: string; number: number; title: string }[];
   statuses: Status[];
@@ -47,15 +49,21 @@ export function IssueEditor({
     const assignee = data.get("assigneeId");
     const dueAt = data.get("dueAt");
     const parent = data.get("parentId");
+    const points = data.get("points");
     const result = await sendJson(`/api/issues/${issue.id}`, "PATCH", {
       title: data.get("title"),
       description: data.get("description"),
-      type: data.get("type"),
+      ...(issue.type === "SUBTASK" ? {} : { type: data.get("type") }),
       priority: data.get("priority"),
       statusId: data.get("statusId"),
       assigneeId: typeof assignee === "string" && assignee ? assignee : null,
       dueAt: typeof dueAt === "string" && dueAt ? dueAt : null,
-      parentId: typeof parent === "string" && parent ? parent : null,
+      ...(issue.type === "SUBTASK" || issue.type === "EPIC"
+        ? {}
+        : { parentId: typeof parent === "string" && parent ? parent : null }),
+      ...(issue.type === "TASK" || issue.type === "BUG" || issue.type === "STORY"
+        ? { points: typeof points === "string" && points !== "" ? Number(points) : null }
+        : {}),
     });
 
     if (!result.ok) {
@@ -93,8 +101,12 @@ export function IssueEditor({
       <dl className="mt-4 grid gap-4 text-sm">
         <Item label="Status" value={statuses.find((status) => status.id === issue.statusId)?.name ?? ""} />
         <Item label="Type" value={labelFor(issue.type)} />
-        <Item label="Epic" value={epics.find((epic) => epic.id === issue.parentId)?.title ?? "None"} />
+        <Item
+          label={issue.type === "SUBTASK" ? "Parent" : "Epic"}
+          value={issue.parent?.title ?? epics.find((epic) => epic.id === issue.parentId)?.title ?? "None"}
+        />
         <Item label="Priority" value={labelFor(issue.priority)} />
+        <Item label="Story points" value={issue.points == null ? "None" : String(issue.points)} />
         <Item label="Assignee" value={members.find((member) => member.id === issue.assigneeId)?.name ?? "Unassigned"} />
         <Item label="Due" value={issue.dueAt ?? "None"} />
         <div>
@@ -128,20 +140,28 @@ export function IssueEditor({
             </option>
           ))}
         </Select>
-        <Select name="type" label="Type" defaultValue={issue.type}>
-          <option value="TASK">Task</option>
-          <option value="BUG">Bug</option>
-          <option value="STORY">Story</option>
-          <option value="EPIC">Epic</option>
-        </Select>
-        <Select name="parentId" label="Epic" defaultValue={issue.parentId ?? ""}>
-          <option value="">None</option>
-          {epics.map((epic) => (
-            <option key={epic.id} value={epic.id}>
-              {epic.title}
-            </option>
-          ))}
-        </Select>
+        {issue.type === "SUBTASK" ? (
+          <Item label="Type" value="Subtask" />
+        ) : (
+          <Select name="type" label="Type" defaultValue={issue.type}>
+            <option value="TASK">Task</option>
+            <option value="BUG">Bug</option>
+            <option value="STORY">Story</option>
+            <option value="EPIC">Epic</option>
+          </Select>
+        )}
+        {issue.type === "SUBTASK" ? (
+          <Item label="Parent" value={issue.parent ? `${issue.parent.number} ${issue.parent.title}` : "None"} />
+        ) : issue.type === "EPIC" ? null : (
+          <Select name="parentId" label="Epic" defaultValue={issue.parentId ?? ""}>
+            <option value="">None</option>
+            {epics.map((epic) => (
+              <option key={epic.id} value={epic.id}>
+                {epic.title}
+              </option>
+            ))}
+          </Select>
+        )}
         <Select name="priority" label="Priority" defaultValue={issue.priority}>
           <option value="LOW">Low</option>
           <option value="MEDIUM">Medium</option>
@@ -159,6 +179,19 @@ export function IssueEditor({
           Due date
           <input name="dueAt" type="date" defaultValue={issue.dueAt ?? ""} className={inputClass} />
         </label>
+        {issue.type === "TASK" || issue.type === "BUG" || issue.type === "STORY" ? (
+          <label className="block text-sm font-medium text-slate">
+            Story points
+            <input
+              name="points"
+              type="number"
+              min={0}
+              max={999}
+              defaultValue={issue.points ?? ""}
+              className={inputClass}
+            />
+          </label>
+        ) : null}
       </div>
       <button type="submit" className={primaryButtonClass} disabled={pending}>
         {pending ? "Saving…" : "Save changes"}
@@ -186,6 +219,7 @@ function labelFor(value: string) {
     BUG: "Bug",
     STORY: "Story",
     EPIC: "Epic",
+    SUBTASK: "Subtask",
     LOW: "Low",
     MEDIUM: "Medium",
     HIGH: "High",

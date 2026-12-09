@@ -17,8 +17,10 @@ function toProject(
     name: string;
     key: string;
     description: string;
+    figmaUrl?: string;
     archivedAt: Date | null;
     createdAt: Date;
+    team?: { name: string } | null;
     members?: { role: ProjectRole; userId?: string; user?: { name: string } }[];
   },
   actorId?: string,
@@ -35,6 +37,8 @@ function toProject(
     name: project.name,
     key: project.key,
     description: project.description,
+    figmaUrl: project.figmaUrl ?? "",
+    teamName: project.team?.name ?? null,
     archivedAt: project.archivedAt,
     createdAt: project.createdAt.toISOString(),
     role: mine?.role ?? null,
@@ -50,6 +54,7 @@ async function loadAccess(db: PrismaClient, actor: Actor, projectId: string) {
       members: { some: { userId: actor.id } },
     },
     include: {
+      team: { select: { id: true, name: true } },
       members: {
         include: { user: { select: { id: true, name: true, email: true } } },
         orderBy: { user: { name: "asc" } },
@@ -93,6 +98,7 @@ export async function listProjects(db: PrismaClient, actor: Actor) {
   const projects = await db.project.findMany({
     where: { workspaceId: actor.workspaceId, members: { some: { userId: actor.id } } },
     include: {
+      team: { select: { name: true } },
       members: {
         select: { role: true, userId: true, user: { select: { name: true } } },
       },
@@ -152,15 +158,37 @@ export async function getProject(db: PrismaClient, actor: Actor, projectId: stri
   });
   const memberIds = new Set(access.project.members.map((member) => member.userId));
 
+  const [statuses, teams] = await Promise.all([
+    db.status.findMany({
+      where: { projectId },
+      orderBy: { position: "asc" },
+      include: { _count: { select: { issues: true } } },
+    }),
+    db.team.findMany({
+      where: { workspaceId: actor.workspaceId },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+
   return {
     project: {
       id: access.project.id,
       name: access.project.name,
       key: access.project.key,
       description: access.project.description,
+      figmaUrl: access.project.figmaUrl,
+      teamId: access.project.teamId,
       archivedAt: access.project.archivedAt,
     },
     role: access.role,
+    statuses: statuses.map((status) => ({
+      id: status.id,
+      name: status.name,
+      category: status.category,
+      issueCount: status._count.issues,
+    })),
+    teams,
     members: access.project.members.map((member) => ({
       id: member.user.id,
       name: member.user.name,
@@ -193,11 +221,24 @@ export async function updateProject(
     throw new AuthError("You cannot change this project.", 403);
   }
 
+  if (input.teamId) {
+    const team = await db.team.findFirst({
+      where: { id: input.teamId, workspaceId: actor.workspaceId },
+      select: { id: true },
+    });
+
+    if (!team) {
+      throw new AuthError("Choose a team from this workspace.", 400);
+    }
+  }
+
   const project = await db.project.update({
     where: { id: projectId },
     data: {
       name: input.name,
       description: input.description,
+      figmaUrl: input.figmaUrl,
+      teamId: input.teamId === undefined ? undefined : input.teamId || null,
       archivedAt:
         input.archived === undefined ? undefined : input.archived ? new Date() : null,
     },
@@ -208,6 +249,8 @@ export async function updateProject(
     name: project.name,
     key: project.key,
     description: project.description,
+    figmaUrl: project.figmaUrl,
+    teamId: project.teamId,
     archivedAt: project.archivedAt,
   };
 }

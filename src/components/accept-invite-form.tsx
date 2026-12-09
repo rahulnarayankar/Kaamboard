@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { inputClass, primaryButtonClass } from "@/components/screen";
+import { inputClass, primaryButtonBlockClass } from "@/components/screen";
 import { postJson } from "@/lib/post-json";
 
 export function AcceptInviteForm({
@@ -40,7 +40,7 @@ export function AcceptInviteForm({
       return;
     }
 
-    router.push("/projects");
+    router.push("/dashboard");
     router.refresh();
   }
 
@@ -74,7 +74,7 @@ export function AcceptInviteForm({
           </label>
         </>
       ) : null}
-      <button type="submit" className={primaryButtonClass} disabled={pending}>
+      <button type="submit" className={primaryButtonBlockClass} disabled={pending}>
         {pending ? "Joining…" : "Join the workspace"}
       </button>
     </form>

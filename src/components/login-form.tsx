@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/post-json";
 
 const fieldClass =
-  "h-12 w-full rounded-xl border border-slate/25 bg-white px-3.5 text-base text-ink outline-none transition [color-scheme:light] placeholder:text-slate/50 focus:border-teal focus:ring-4 focus:ring-teal/25";
+  "h-10 w-full rounded-lg border border-ink/15 bg-canvas px-3 text-sm text-ink outline-none transition [color-scheme:light] placeholder:text-slate/60 focus:border-teal focus:bg-white focus:ring-2 focus:ring-teal/20";
 
 export function LoginForm() {
   const router = useRouter();
@@ -36,7 +36,7 @@ export function LoginForm() {
       return;
     }
 
-    router.push("/account");
+    router.push("/dashboard");
     router.refresh();
   }
 
@@ -114,7 +114,7 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={pending}
-        className="mt-1 flex h-12 w-full items-center justify-center rounded-xl bg-ink text-base font-medium text-mint transition hover:bg-slate disabled:opacity-60"
+        className="mt-1 flex h-10 w-full items-center justify-center rounded-lg bg-teal text-sm font-medium text-white transition hover:bg-ink disabled:opacity-60"
       >
         {pending ? "Signing in…" : "Sign in"}
       </button>

@@ -13,6 +13,7 @@ type Card = {
   title: string;
   type: string;
   priority: string;
+  points: number | null;
   dueAt: string | null;
   when: string;
   overdue: boolean;
@@ -104,6 +105,7 @@ export function IssueBoard({
           <option value="BUG">Bug</option>
           <option value="STORY">Story</option>
           <option value="EPIC">Epic</option>
+          <option value="SUBTASK">Subtask</option>
         </Filter>
         <Filter label="Priority" name="priority" value={filters.priority}>
           <option value="">Any priority</option>
@@ -116,18 +118,18 @@ export function IssueBoard({
         </button>
       </form>
       {error ? (
-        <p role="alert" className="mt-4 text-sm text-red-300">
+        <p role="alert" className="mt-4 text-sm text-red-700">
           {error}
         </p>
       ) : null}
-      <section className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <section className="mt-4 grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-4">
         {statuses.map((status) => {
           const cards = items.filter((item) => item.statusId === status.id && matches(item, filters));
 
           return (
             <div
               key={status.id}
-              className={`${cardClass} flex h-full min-h-72 flex-col p-4`}
+              className="flex flex-col rounded-2xl bg-ink/[0.04] p-3"
               onDragOver={(event) => {
                 if (canEdit) {
                   event.preventDefault();
@@ -158,8 +160,8 @@ export function IssueBoard({
                     onDrop={canEdit ? onDrop(status.id, issue.id) : undefined}
                     className={
                       issue.overdue
-                        ? `${canEdit ? "cursor-grab active:cursor-grabbing" : ""} rounded-2xl border-2 border-red-700 bg-white p-4 shadow-sm`
-                        : `${canEdit ? "cursor-grab active:cursor-grabbing" : ""} rounded-2xl border border-slate/15 bg-white p-4 shadow-sm`
+                        ? `${canEdit ? "cursor-grab active:cursor-grabbing" : ""} rounded-xl border border-red-300 bg-white p-3 shadow-sm`
+                        : `${canEdit ? "cursor-grab active:cursor-grabbing" : ""} rounded-xl border border-ink/10 bg-white p-3 shadow-sm`
                     }
                   >
                     <p className="text-sm font-medium text-slate">
@@ -175,6 +177,7 @@ export function IssueBoard({
                       {label(issue.type)}
                       {" · "}
                       {label(issue.priority)}
+                      {issue.points != null ? ` · ${issue.points} ${issue.points === 1 ? "point" : "points"}` : ""}
                       {issue.assignee ? ` · ${issue.assignee.name}` : ""}
                       {issue.dueAt ? ` · Due ${issue.dueAt}` : ""}
                       {issue.overdue ? <span className="font-medium text-red-700"> · Overdue</span> : null}
@@ -323,6 +326,10 @@ function label(value: string) {
 
   if (value === "EPIC") {
     return "Epic";
+  }
+
+  if (value === "SUBTASK") {
+    return "Subtask";
   }
 
   return "Task";

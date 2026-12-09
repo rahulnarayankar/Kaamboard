@@ -98,8 +98,8 @@ export function ProjectMembers({
               key={member.id}
               className={
                 owner
-                  ? "rounded-2xl border-4 border-slate bg-[color-mix(in_srgb,var(--slate)_14%,white)] px-4 py-4 text-ink"
-                  : "rounded-2xl border-4 border-teal bg-[color-mix(in_srgb,var(--teal)_22%,white)] px-4 py-4 text-ink"
+                  ? "rounded-xl border border-ink/10 bg-white px-4 py-3 text-ink"
+                  : "rounded-xl border border-teal bg-teal/10 px-4 py-3 text-ink"
               }
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -158,7 +158,7 @@ export function ProjectMembers({
             <option value="MEMBER">Member</option>
             <option value="OWNER">Owner</option>
           </FieldSelect>
-          <button type="submit" className={`${rowButtonClass} w-full sm:w-auto`} disabled={pending}>
+          <button type="submit" className={rowButtonClass} disabled={pending}>
             Add
           </button>
         </form>

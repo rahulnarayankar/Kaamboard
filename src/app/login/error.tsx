@@ -18,7 +18,7 @@ export default function Error({
     <LoginWindow subtitle="The sign-in window could not be loaded.">
       <button
         type="button"
-        className="flex h-12 w-full items-center justify-center rounded-xl bg-ink text-base font-medium text-mint transition hover:bg-slate"
+        className="flex h-10 w-full items-center justify-center rounded-lg bg-teal text-sm font-medium text-white transition hover:bg-ink"
         onClick={() => retry()}
       >
         Try again

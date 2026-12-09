@@ -208,6 +208,33 @@ describe("issues, comments, and files", () => {
     ).rejects.toMatchObject({ status: 400 });
     process.env.MAX_UPLOAD_MB = previousLimit;
 
+    const story = await createIssue(db, owner, web.id, { title: "Checkout", type: "STORY", points: 5 });
+    const subtask = await createIssue(db, grace, web.id, {
+      title: "Save the card",
+      type: "SUBTASK",
+      parentId: story.id,
+    });
+    await expect(createIssue(db, owner, web.id, { title: "Loose", type: "SUBTASK" })).rejects.toMatchObject({ status: 400 });
+    await expect(createIssue(db, owner, web.id, { title: "Epic points", type: "EPIC", points: 3 })).rejects.toMatchObject({
+      status: 400,
+    });
+    const openedStory = await getIssue(db, grace, web.id, story.number);
+    expect(openedStory.issue.points).toBe(5);
+    expect(openedStory.issue.children.map((child) => child.number)).toEqual([subtask.number]);
+    const { createSprint } = await import("@/lib/sprints");
+    const sprint = await createSprint(db, owner, web.id, {
+      name: "Checkout week",
+      goal: "",
+      startsOn: "2026-12-08",
+      endsOn: "2026-12-12",
+    });
+    await updateIssue(db, owner, story.id, { sprintId: sprint.id });
+    const followed = await db.issue.findUniqueOrThrow({ where: { id: subtask.id } });
+    expect(followed.sprintId).toBe(sprint.id);
+    await expect(updateIssue(db, owner, story.id, { type: "EPIC" })).rejects.toMatchObject({ status: 400 });
+    await deleteIssue(db, owner, story.id);
+    await expect(getIssue(db, owner, web.id, subtask.number)).rejects.toBeInstanceOf(AuthError);
+
     const key = (await db.attachment.findUniqueOrThrow({ where: { id: screenshot.id } })).storageKey;
     await deleteIssue(db, owner, created.id);
     await expect(stat(path.join(process.env.UPLOAD_DIR ?? "", key))).rejects.toMatchObject({ code: "ENOENT" });

@@ -17,8 +17,16 @@ export function canCreateProject(workspaceRole: WorkspaceRole | null) {
   return workspaceRole === "OWNER";
 }
 
+export function canCreateTeam(workspaceRole: WorkspaceRole | null) {
+  return workspaceRole === "OWNER" || workspaceRole === "MEMBER";
+}
+
 export function canViewWorkspace(workspaceRole: WorkspaceRole | null) {
   return workspaceRole === "OWNER" || workspaceRole === "MEMBER";
+}
+
+export function canUseChat(workspaceRole: WorkspaceRole | null) {
+  return canViewWorkspace(workspaceRole);
 }
 
 // A workspace owner can manage a project only when they are that project's owner.

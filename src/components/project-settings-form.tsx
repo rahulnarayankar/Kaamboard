@@ -2,13 +2,15 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { inputClass, primaryButtonClass } from "@/components/screen";
+import { inputClass, primaryButtonClass, selectClass } from "@/components/screen";
 import { sendJson } from "@/lib/post-json";
 
 export function ProjectSettingsForm({
   project,
+  teams,
 }: {
-  project: { id: string; name: string; description: string; archived: boolean };
+  project: { id: string; name: string; description: string; archived: boolean; figmaUrl: string; teamId: string | null };
+  teams: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -25,11 +27,13 @@ export function ProjectSettingsForm({
     const result = await sendJson(`/api/projects/${project.id}`, "PATCH", {
       name: data.get("name"),
       description: data.get("description"),
+      figmaUrl: data.get("figmaUrl"),
+      teamId: data.get("teamId"),
       archived: data.get("archived") === "on",
     });
 
     if (!result.ok) {
-      setError(result.error);
+      setError(result.fields.figmaUrl || result.fields.teamId || result.error);
       setPending(false);
       return;
     }
@@ -59,6 +63,37 @@ export function ProjectSettingsForm({
           defaultValue={project.description}
           className={`${inputClass} py-3`}
         />
+      </label>
+      <label className="block text-sm font-medium text-slate" htmlFor="settings-figma">
+        Figma link
+        <input
+          id="settings-figma"
+          name="figmaUrl"
+          type="url"
+          inputMode="url"
+          placeholder="https://www.figma.com/design/…"
+          defaultValue={project.figmaUrl}
+          className={inputClass}
+        />
+      </label>
+      <label className="block text-sm font-medium text-slate" htmlFor="settings-team">
+        Team
+        <span className="relative mt-2 block">
+          <select id="settings-team" name="teamId" defaultValue={project.teamId ?? ""} className={selectClass}>
+            <option value="">No team</option>
+            {teams.map((team) => (
+              <option key={team.id} value={team.id}>
+                {team.name}
+              </option>
+            ))}
+          </select>
+          <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate" aria-hidden="true">
+            ▾
+          </span>
+        </span>
+        {teams.length === 0 ? (
+          <span className="mt-2 block font-normal text-slate">Create a team on People, then choose it here.</span>
+        ) : null}
       </label>
       <label className="flex min-h-12 items-center gap-3 rounded-xl border border-slate/25 bg-white px-3.5 text-sm font-medium text-ink">
         <input

@@ -1,12 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --ink: #131b2b;
-  --slate: #2f4a63;
-  --teal: #5b91a3;
-  --mint: #cfeae0;
-  --background: var(--ink);
-  --foreground: var(--mint);
+  --ink: #1c2430;
+  --slate: #526275;
+  --teal: #1f4b99;
+  --mint: #ffffff;
+  --canvas: #eef2f6;
+  --background: var(--canvas);
+  --foreground: var(--ink);
 }
 
 @theme inline {
@@ -14,6 +15,7 @@
   --color-slate: var(--slate);
   --color-teal: var(--teal);
   --color-mint: var(--mint);
+  --color-canvas: var(--canvas);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -21,23 +23,18 @@
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
   min-height: 100%;
-  background-color: var(--ink);
-  background-image:
-    radial-gradient(ellipse 90% 55% at 50% -8%, color-mix(in srgb, var(--teal) 46%, transparent), transparent 62%),
-    radial-gradient(ellipse 46% 38% at 100% 100%, color-mix(in srgb, var(--slate) 80%, transparent), transparent 72%);
-  background-attachment: fixed;
-  background-repeat: no-repeat;
+  background-color: var(--canvas);
 }
 
 body {
   background-color: transparent;
-  color: var(--mint);
+  color: var(--ink);
   font-family: var(--font-sans), sans-serif;
 }
 
 ::selection {
-  background: var(--teal);
+  background: color-mix(in srgb, var(--teal) 22%, white);
   color: var(--ink);
 }

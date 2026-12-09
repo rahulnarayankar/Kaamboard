@@ -1,5 +1,5 @@
-import { LoadingState } from "@/components/screen";
+import { RegisterLoading } from "./register-fallback";
 
 export default function Loading() {
-  return <LoadingState title="Create the workspace" />;
+  return <RegisterLoading />;
 }

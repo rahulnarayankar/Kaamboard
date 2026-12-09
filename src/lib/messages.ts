@@ -11,7 +11,10 @@ const personSelect = { select: { id: true, name: true } } as const;
 async function projectAccess(db: PrismaClient, actor: Actor, projectId: string) {
   const project = await db.project.findFirst({
     where: { id: projectId, workspaceId: actor.workspaceId, members: { some: { userId: actor.id } } },
-    include: { members: { where: { userId: actor.id }, select: { role: true } } },
+    include: {
+      team: { select: { name: true } },
+      members: { where: { userId: actor.id }, select: { role: true } },
+    },
   });
   const role = project?.members[0]?.role ?? null;
 
@@ -37,7 +40,13 @@ export async function listMessages(db: PrismaClient, actor: Actor, projectId: st
   });
 
   return {
-    project: { id: project.id, name: project.name, key: project.key },
+    project: {
+      id: project.id,
+      name: project.name,
+      key: project.key,
+      figmaUrl: project.figmaUrl,
+      teamName: project.team?.name ?? null,
+    },
     role,
     messages: messages.map((message) => ({
       id: message.id,
@@ -74,7 +83,12 @@ export async function getMessage(db: PrismaClient, actor: Actor, messageId: stri
     include: {
       author: personSelect,
       comments: { include: { author: personSelect }, orderBy: { createdAt: "asc" } },
-      project: { include: { members: { where: { userId: actor.id }, select: { role: true } } } },
+      project: {
+        include: {
+          team: { select: { name: true } },
+          members: { where: { userId: actor.id }, select: { role: true } },
+        },
+      },
     },
   });
   const role = message?.project.members[0]?.role ?? null;
@@ -85,7 +99,13 @@ export async function getMessage(db: PrismaClient, actor: Actor, messageId: stri
 
   return {
     role: role as ProjectRole,
-    project: { id: message.project.id, name: message.project.name, key: message.project.key },
+    project: {
+      id: message.project.id,
+      name: message.project.name,
+      key: message.project.key,
+      figmaUrl: message.project.figmaUrl,
+      teamName: message.project.team?.name ?? null,
+    },
     message: {
       id: message.id,
       title: message.title,

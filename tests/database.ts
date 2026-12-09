@@ -15,6 +15,15 @@ export async function emptyDatabase(db: PrismaClient) {
   await db.invite.deleteMany();
   await db.passwordReset.deleteMany();
   await db.session.deleteMany();
+  await db.chatPollVote.deleteMany();
+  await db.chatPollOption.deleteMany();
+  await db.chatPoll.deleteMany();
+  await db.chatImage.deleteMany();
+  await db.chatMessage.deleteMany();
+  await db.chatMember.deleteMany();
+  await db.chatRoom.deleteMany();
+  await db.teamMember.deleteMany();
+  await db.team.deleteMany();
   await db.membership.deleteMany();
   await db.user.deleteMany();
   await db.workspace.deleteMany();

@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { inputClass, primaryButtonClass } from "@/components/screen";
+import { inputClass, primaryButtonBlockClass } from "@/components/screen";
 import { postJson } from "@/lib/post-json";
 
 export function ResetPasswordForm({ token }: { token: string }) {
@@ -53,7 +53,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
         />
         {fieldError ? <span className="mt-2 block font-normal text-red-700">{fieldError}</span> : null}
       </label>
-      <button type="submit" className={primaryButtonClass} disabled={pending}>
+      <button type="submit" className={primaryButtonBlockClass} disabled={pending}>
         {pending ? "Saving…" : "Save password"}
       </button>
     </form>

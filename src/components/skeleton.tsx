@@ -9,12 +9,14 @@ export type PageShape =
   | "backlog"
   | "messages"
   | "thread"
-  | "settings";
+  | "settings"
+  | "dashboard"
+  | "chat";
 
 function Bone({ className, onCard = false }: { className: string; onCard?: boolean }) {
   return (
     <div
-      className={`motion-safe:animate-pulse rounded-xl motion-reduce:animate-none ${onCard ? "bg-slate/15" : "bg-mint/20"} ${className}`}
+      className={`motion-safe:animate-pulse rounded-lg motion-reduce:animate-none ${onCard ? "bg-ink/10" : "bg-white"} ${className}`}
       aria-hidden="true"
     />
   );
@@ -56,9 +58,9 @@ export function PageSkeleton({ shape }: { shape: PageShape }) {
     return (
       <div>
         <TitleRow actions />
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }, (_, index) => (
-            <div key={index} className={`${cardClass} flex min-h-72 flex-col gap-3 p-4`}>
+            <div key={index} className={`${cardClass} flex flex-col gap-3 p-4`}>
               <Bone className="h-4 w-24" onCard />
               <Bone className="h-16 w-full" onCard />
               <Bone className="h-16 w-full" onCard />
@@ -73,10 +75,12 @@ export function PageSkeleton({ shape }: { shape: PageShape }) {
     return (
       <div>
         <TitleRow />
-        <div className={`${cardClass} mt-6 grid gap-4 p-5 sm:p-6`}>
+        <div className={`${cardClass} mt-6 grid gap-2 p-5 sm:p-6`}>
           <Bone className="h-4 w-56" onCard />
-          <Bone className="h-12 w-full" onCard />
-          <Bone className="h-12 w-full" onCard />
+          <div className="flex items-center gap-3">
+            <Bone className="h-12 min-w-0 flex-1" onCard />
+            <Bone className="h-12 w-24 shrink-0" onCard />
+          </div>
         </div>
       </div>
     );
@@ -106,6 +110,52 @@ export function PageSkeleton({ shape }: { shape: PageShape }) {
       <div>
         <TitleRow actions={shape === "backlog" || shape === "messages"} />
         <CardRows count={shape === "people" ? 2 : 3} />
+      </div>
+    );
+  }
+
+  if (shape === "chat") {
+    return (
+      <div>
+        <TitleRow />
+        <div className="mt-6 grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+          <div className={`${cardClass} grid gap-3 p-4`}>
+            <Bone className="h-12 w-full" onCard />
+            <Bone className="h-12 w-full" onCard />
+            <Bone className="h-12 w-full" onCard />
+          </div>
+          <div className={`${cardClass} grid gap-3 p-5`}>
+            <Bone className="h-5 w-32" onCard />
+            <Bone className="h-16 w-full" onCard />
+            <Bone className="h-16 w-full" onCard />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (shape === "dashboard") {
+    return (
+      <div>
+        <TitleRow />
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Bone className="h-16 rounded-2xl" />
+          <Bone className="h-16 rounded-2xl" />
+          <Bone className="h-16 rounded-2xl" />
+          <Bone className="h-16 rounded-2xl" />
+        </div>
+        <div className="mt-4 grid gap-4 xl:grid-cols-2">
+          <div className={`${cardClass} grid gap-3 p-5`}>
+            <Bone className="h-5 w-32" onCard />
+            <Bone className="h-12 w-full" onCard />
+            <Bone className="h-12 w-full" onCard />
+          </div>
+          <div className={`${cardClass} grid gap-3 p-5`}>
+            <Bone className="h-5 w-24" onCard />
+            <Bone className="h-12 w-full" onCard />
+            <Bone className="h-12 w-full" onCard />
+          </div>
+        </div>
       </div>
     );
   }

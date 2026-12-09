@@ -9,6 +9,7 @@ import { AuthError } from "@/lib/errors";
 import { acceptInvite, createInvite } from "@/lib/invites";
 import { completePasswordReset, createPasswordReset } from "@/lib/password-resets";
 import { addProjectMember, createProject, listProjects } from "@/lib/projects";
+import { createTeam, deleteTeam, listTeams } from "@/lib/teams";
 import { emptyDatabase } from "./database";
 
 const adminUrl = process.env.DATABASE_URL;
@@ -137,6 +138,20 @@ describe("team and projects", () => {
       data: { expiresAt: new Date("2020-01-01T00:00:00Z") },
     });
     await expect(completePasswordReset(db, { token: staleToken, password: "password123" })).rejects.toThrow(/expired/);
+
+    const graceActor = memberActor(grace.user);
+    const team = await createTeam(db, graceActor, { name: "Engineering", memberIds: [owner.id] });
+    const listed = await listTeams(db, graceActor);
+    expect(listed.map((item) => item.name)).toEqual(["Engineering"]);
+    expect(listed[0]?.members.map((person) => person.name).sort()).toEqual(["Ada Lovelace", "Grace Hopper"]);
+    expect(listed[0]?.canDelete).toBe(true);
+    await expect(createTeam(db, graceActor, { name: "engineering" })).rejects.toMatchObject({ status: 400 });
+    await expect(createTeam(db, graceActor, { name: "Outside", memberIds: ["missing-user"] })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(deleteTeam(db, memberActor(miles.user), team.id)).rejects.toMatchObject({ status: 403 });
+    await deleteTeam(db, owner, team.id);
+    expect(await listTeams(db, owner)).toEqual([]);
   });
 });
 

@@ -1,0 +1,121 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Avatar } from "@/components/avatar";
+import { ChatAdd } from "@/components/chat-add";
+import { ChatList, ChatPanes } from "@/components/chat-list";
+import { ChatSettings } from "@/components/chat-settings";
+import { ChatThread } from "@/components/chat-thread";
+import { getChatRoom, listChat } from "@/lib/chat";
+import type { requireCurrentUser } from "@/lib/auth";
+import type { PrismaClient } from "@/generated/prisma/client";
+import { AuthError } from "@/lib/errors";
+
+type Actor = Awaited<ReturnType<typeof requireCurrentUser>>;
+
+export async function ChatShell({
+  db,
+  actor,
+  children,
+}: {
+  db: PrismaClient;
+  actor: Actor;
+  children: ReactNode;
+}) {
+  const listed = await listChat(db, actor);
+  const people = listed.people.map((person) => {
+    const room = listed.rooms.find((item) => item.peerId === person.id);
+
+    return {
+      id: person.id,
+      name: person.name,
+      roomId: room?.id ?? null,
+      preview: room?.preview ?? "No messages yet",
+      image: person.image,
+    };
+  });
+
+  return (
+    <ChatPanes
+      list={
+        <ChatList
+          people={people}
+          teams={listed.rooms.filter((room) => room.kind === "TEAM")}
+          groups={listed.rooms.filter((room) => room.kind === "GROUP")}
+          everyone={listed.rooms.find((room) => room.kind === "WORKSPACE") ?? null}
+          selfId={actor.id}
+        />
+      }
+    >
+      {children}
+    </ChatPanes>
+  );
+}
+
+export async function ChatConversation({
+  db,
+  actor,
+  roomId,
+}: {
+  db: PrismaClient;
+  actor: Actor;
+  roomId: string;
+}) {
+  let thread: Awaited<ReturnType<typeof getChatRoom>> | null = null;
+  let missing = false;
+
+  try {
+    thread = await getChatRoom(db, actor, roomId);
+  } catch (error) {
+    if (error instanceof AuthError && error.status === 404) {
+      missing = true;
+    } else {
+      throw error;
+    }
+  }
+
+  if (!thread) {
+    return (
+      <p className="m-auto max-w-xs px-6 text-center text-sm text-slate">
+        {missing ? "That conversation was not found." : "Choose a person or team to start talking."}
+      </p>
+    );
+  }
+
+  const memberships = await db.membership.findMany({
+    where: { workspaceId: actor.workspaceId, userId: { not: actor.id } },
+    select: { user: { select: { id: true, name: true } } },
+    orderBy: { user: { name: "asc" } },
+  });
+  const subtitle = thread.room.kind === "DIRECT" ? "" : thread.members.map((member) => member.name).join(", ");
+  const roomPeople =
+    thread.members.length > 0
+      ? thread.members.filter((member) => member.id !== actor.id)
+      : memberships.map((membership) => membership.user);
+  const profileUserId = thread.room.peerId ?? (roomPeople.length === 1 ? roomPeople[0].id : null);
+  const tone = await db.user.findUnique({ where: { id: actor.id }, select: { messageTone: true } });
+
+  return (
+    <>
+      <header className="flex h-16 shrink-0 items-center gap-3 border-b border-ink/10 px-4">
+        <Avatar name={thread.room.title} image={thread.room.image} />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-base font-semibold text-ink">{thread.room.title}</h2>
+          {subtitle ? <p className="truncate text-xs text-slate">{subtitle}</p> : null}
+        </div>
+        <ChatSettings userId={profileUserId} others={profileUserId ? [] : roomPeople} />
+        <ChatAdd
+          roomId={thread.room.id}
+          kind={thread.room.kind}
+          title={thread.room.title}
+          peerId={thread.room.peerId}
+          memberIds={thread.members.map((member) => member.id)}
+          people={memberships.map((membership) => membership.user)}
+        />
+        <Link href="/chat" className="text-sm font-medium text-teal lg:hidden">
+          All
+        </Link>
+      </header>
+      <ChatThread roomId={thread.room.id} messages={thread.messages} currentUserId={actor.id} messageTone={tone?.messageTone ?? "chime"} />
+    </>
+  );
+}

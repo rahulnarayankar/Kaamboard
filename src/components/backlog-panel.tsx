@@ -13,6 +13,8 @@ type Card = {
   number: number;
   title: string;
   type: string;
+  points: number | null;
+  subtasks: number;
   sprintId: string | null;
   parent: { number: number; title: string } | null;
 };
@@ -33,7 +35,8 @@ export function BacklogPanel({
   const active = sprints.find((sprint) => sprint.state === "ACTIVE") ?? null;
   const planned = sprints.filter((sprint) => sprint.state === "PLANNED");
   const completed = sprints.filter((sprint) => sprint.state === "COMPLETED");
-  const backlog = issues.filter((issue) => !issue.sprintId);
+  const plannedWork = issues.filter((issue) => issue.type !== "SUBTASK");
+  const backlog = plannedWork.filter((issue) => !issue.sprintId);
   const destinations = [{ id: "backlog", name: "Backlog" }, ...planned.map((sprint) => ({ id: sprint.id, name: sprint.name }))];
 
   return (
@@ -52,7 +55,7 @@ export function BacklogPanel({
               Open board
             </Link>
           </div>
-          <IssueList projectKey={projectKey} issues={issues.filter((issue) => issue.sprintId === active.id)} />
+          <IssueList projectKey={projectKey} issues={plannedWork.filter((issue) => issue.sprintId === active.id)} />
           {canEdit ? <CompleteSprint sprintId={active.id} destinations={destinations.filter((item) => item.id !== active.id)} /> : null}
         </section>
       ) : null}
@@ -76,9 +79,9 @@ export function BacklogPanel({
           </div>
           <IssueGroup
             title="Issues"
-            count={issues.filter((issue) => issue.sprintId === sprint.id).length}
+            count={plannedWork.filter((issue) => issue.sprintId === sprint.id).length}
             projectKey={projectKey}
-            issues={issues.filter((issue) => issue.sprintId === sprint.id)}
+            issues={plannedWork.filter((issue) => issue.sprintId === sprint.id)}
             canEdit={canEdit}
             choices={[{ id: "", name: "Backlog" }, ...planned.filter((item) => item.id !== sprint.id).map((item) => ({ id: item.id, name: item.name }))]}
             plain
@@ -90,7 +93,7 @@ export function BacklogPanel({
           <h2 className="text-lg font-semibold">Completed</h2>
           <ul className="mt-3 grid gap-2">
             {completed.map((sprint) => {
-              const kept = issues.filter((issue) => issue.sprintId === sprint.id);
+              const kept = plannedWork.filter((issue) => issue.sprintId === sprint.id);
 
               return (
                 <li key={sprint.id} className="text-sm text-slate">
@@ -227,6 +230,10 @@ function IssueList({
             {issue.type === "EPIC" ? " · Epic" : ""}
           </p>
           <h3 className="mt-1 text-lg font-semibold">{issue.title}</h3>
+          <p className="mt-2 text-sm text-slate">
+            {issue.points == null ? "No estimate" : `${issue.points} ${issue.points === 1 ? "point" : "points"}`}
+            {issue.subtasks > 0 ? ` · ${issue.subtasks} ${issue.subtasks === 1 ? "subtask" : "subtasks"}` : ""}
+          </p>
           {issue.parent ? <p className="mt-2 text-sm text-slate">Epic · {issue.parent.title}</p> : null}
           {canEdit && choices.length > 0 ? <MoveIssue issueId={issue.id} choices={choices} /> : null}
         </li>
@@ -356,7 +363,7 @@ function CompleteSprint({ sprintId, destinations }: { sprintId: string; destinat
           <Caret />
         </span>
       </label>
-      <button type="submit" className={`${rowButtonClass} w-full sm:w-auto`} disabled={pending}>
+      <button type="submit" className={rowButtonClass} disabled={pending}>
         {pending ? "Completing…" : "Complete sprint"}
       </button>
       {error ? (

@@ -19,7 +19,7 @@ export function AppRouteError({
 
   return (
     <AccountFrame nav>
-      <p className="text-sm font-medium text-teal">{label}</p>
+      <p className="text-sm font-medium text-slate">{label}</p>
       <section className={`${cardClass} mt-4 p-6 sm:p-8`}>
         <h1 className="text-2xl font-semibold tracking-tight">Something went wrong</h1>
         <p className="mt-2 text-base leading-7 text-slate">This page could not be loaded.</p>

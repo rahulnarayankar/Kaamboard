@@ -17,6 +17,14 @@ model User {
   email                String          @unique
   name                 String
   passwordHash         String
+  jobTitle             String          @default("")
+  phone                String          @default("")
+  extension            String          @default("")
+  avatarKey            String          @default("")
+  messageTone          String          @default("chime")
+  managerId            String?
+  manager              User?           @relation("ReportsTo", fields: [managerId], references: [id], onDelete: SetNull)
+  reports              User[]          @relation("ReportsTo")
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
   sessions             Session[]
@@ -34,6 +42,13 @@ model User {
   notificationsSent     Notification[]  @relation("NotificationActor")
   messages              Message[]       @relation("MessageAuthor")
   messageComments       MessageComment[] @relation("MessageCommentAuthor")
+  teamsCreated          Team[]          @relation("TeamCreator")
+  teamMemberships       TeamMember[]
+  chatMessages          ChatMessage[]
+  chatMemberships       ChatMember[]
+  chatPollVotes         ChatPollVote[]
+
+  @@index([managerId])
 }
 
 model Session {
@@ -55,6 +70,8 @@ model Workspace {
   memberships Membership[]
   invites     Invite[]
   projects    Project[]
+  teams       Team[]
+  chatRooms   ChatRoom[]
 }
 
 enum ProjectRole {
@@ -92,12 +109,141 @@ model PasswordReset {
   @@index([userId])
 }
 
+model Team {
+  id          String       @id @default(cuid())
+  name        String
+  createdAt   DateTime     @default(now())
+  workspaceId String
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdById String
+  createdBy   User         @relation("TeamCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members     TeamMember[]
+  projects    Project[]
+  chatRoom    ChatRoom?
+
+  @@index([workspaceId])
+}
+
+enum ChatKind {
+  WORKSPACE
+  TEAM
+  DIRECT
+  GROUP
+}
+
+enum ChatMessageKind {
+  TEXT
+  IMAGE
+  CODE
+  POLL
+}
+
+model ChatRoom {
+  id          String        @id @default(cuid())
+  key         String        @unique
+  kind        ChatKind
+  name        String        @default("")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  workspaceId String
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  teamId      String?       @unique
+  team        Team?         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  members     ChatMember[]
+  messages    ChatMessage[]
+
+  @@index([workspaceId])
+}
+
+model ChatMember {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  roomId    String
+  room      ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id        String          @id @default(cuid())
+  body      String
+  kind      ChatMessageKind @default(TEXT)
+  language  String          @default("")
+  createdAt DateTime        @default(now())
+  roomId    String
+  room      ChatRoom        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  image     ChatImage?
+  poll      ChatPoll?
+
+  @@index([roomId, createdAt])
+}
+
+model ChatImage {
+  id          String      @id @default(cuid())
+  filename    String
+  contentType String
+  size        Int
+  storageKey  String      @unique
+  messageId   String      @unique
+  message     ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+}
+
+model ChatPoll {
+  id        String           @id @default(cuid())
+  messageId String           @unique
+  message   ChatMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  options   ChatPollOption[]
+}
+
+model ChatPollOption {
+  id       String         @id @default(cuid())
+  label    String
+  position Int
+  pollId   String
+  poll     ChatPoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes    ChatPollVote[]
+
+  @@index([pollId])
+}
+
+model ChatPollVote {
+  id       String         @id @default(cuid())
+  optionId String
+  option   ChatPollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  pollId   String
+  userId   String
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, userId])
+  @@index([optionId])
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+}
+
 model Project {
   id          String          @id @default(cuid())
   name        String
   key         String          @unique
   description String          @default("")
+  figmaUrl    String          @default("")
   archivedAt  DateTime?
+  teamId      String?
+  team        Team?           @relation(fields: [teamId], references: [id], onDelete: SetNull)
   issueSeq    Int             @default(0)
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
@@ -110,6 +256,7 @@ model Project {
   messages    Message[]
 
   @@index([workspaceId])
+  @@index([teamId])
 }
 
 enum StatusCategory {
@@ -124,6 +271,7 @@ enum IssueType {
   BUG
   STORY
   EPIC
+  SUBTASK
 }
 
 enum SprintState {
@@ -158,6 +306,7 @@ model Issue {
   description String        @default("")
   type        IssueType     @default(TASK)
   priority    IssuePriority @default(MEDIUM)
+  points      Int?
   dueAt           DateTime?
   position        Int           @default(0)
   statusChangedAt DateTime      @default(now())
