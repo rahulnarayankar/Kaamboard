@@ -1,24 +1,27 @@
 import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
-import { ChatShell } from "@/components/chat-screen";
+import { ChatListPanel } from "@/components/chat-screen";
+import { ChatPanes } from "@/components/chat-list";
+import { ChatConversationSkeleton, ChatListSkeleton } from "@/components/chat-skeletons";
 import { requireCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
 
 export default function ChatLayout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={null}>
-      <ChatLayoutPanel>{children}</ChatLayoutPanel>
-    </Suspense>
+    <ChatPanes
+      list={
+        <Suspense fallback={<ChatListSkeleton />}>
+          <ChatListLoader />
+        </Suspense>
+      }
+    >
+      <Suspense fallback={<ChatConversationSkeleton />}>{children}</Suspense>
+    </ChatPanes>
   );
 }
 
-async function ChatLayoutPanel({ children }: { children: ReactNode }) {
+async function ChatListLoader() {
   await connection();
   const actor = await requireCurrentUser();
-
-  return (
-    <ChatShell db={getPrisma()} actor={actor}>
-      {children}
-    </ChatShell>
-  );
+  return <ChatListPanel db={getPrisma()} actor={actor} />;
 }

@@ -1,8 +1,7 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
 import { ChatAdd } from "@/components/chat-add";
-import { ChatList, ChatPanes } from "@/components/chat-list";
+import { ChatList } from "@/components/chat-list";
 import { ChatSettings } from "@/components/chat-settings";
 import { ChatThread } from "@/components/chat-thread";
 import { getChatRoom, listChat } from "@/lib/chat";
@@ -11,15 +10,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { AuthError } from "@/lib/errors";
 import { canCreateTeam } from "@/lib/permissions";
 
-export async function ChatShell({
-  db,
-  actor,
-  children,
-}: {
-  db: PrismaClient;
-  actor: Actor;
-  children: ReactNode;
-}) {
+export async function ChatListPanel({ db, actor }: { db: PrismaClient; actor: Actor }) {
   const listed = await listChat(db, actor);
   const people = listed.people.map((person) => {
     const room = listed.rooms.find((item) => item.peerId === person.id);
@@ -34,18 +25,12 @@ export async function ChatShell({
   });
 
   return (
-    <ChatPanes
-      list={
-        <ChatList
-          people={people}
-          teams={listed.rooms.filter((room) => room.kind === "TEAM")}
-          selfId={actor.id}
-          canCreateTeam={canCreateTeam(actor.role)}
-        />
-      }
-    >
-      {children}
-    </ChatPanes>
+    <ChatList
+      people={people}
+      teams={listed.rooms.filter((room) => room.kind === "TEAM")}
+      selfId={actor.id}
+      canCreateTeam={canCreateTeam(actor.role)}
+    />
   );
 }
 

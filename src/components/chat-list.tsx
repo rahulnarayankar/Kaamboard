@@ -126,7 +126,6 @@ function NewTeamButton({ people }: { people: { id: string; name: string }[] }) {
     setPending(false);
     setOpen(false);
     router.push(`/chat/${result.data.team.roomId}`);
-    router.refresh();
   }
 
   return (
@@ -220,7 +219,6 @@ function PersonButton({ person }: { person: Person }) {
 
     if (result.ok) {
       router.push(`/chat/${result.data.room.id}`);
-      router.refresh();
     }
   }
 
