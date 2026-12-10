@@ -12,21 +12,31 @@ import { canCreateTeam } from "@/lib/permissions";
 
 export async function ChatListPanel({ db, actor }: { db: PrismaClient; actor: Actor }) {
   const listed = await listChat(db, actor);
-  const people = listed.people.map((person) => {
+  const directs = listed.rooms
+    .filter((room) => room.kind === "DIRECT" && room.peerId)
+    .map((room) => ({
+      id: room.peerId!,
+      name: room.title,
+      roomId: room.id,
+      preview: room.preview,
+      image: room.image,
+    }));
+  const directory = listed.people.map((person) => {
     const room = listed.rooms.find((item) => item.peerId === person.id);
 
     return {
       id: person.id,
       name: person.name,
       roomId: room?.id ?? null,
-      preview: room?.preview ?? "No messages yet",
+      preview: room?.preview ?? "Start a chat",
       image: person.image,
     };
   });
 
   return (
     <ChatList
-      people={people}
+      directs={directs}
+      directory={directory}
       teams={listed.rooms.filter((room) => room.kind === "TEAM")}
       selfId={actor.id}
       canCreateTeam={canCreateTeam(actor.role)}

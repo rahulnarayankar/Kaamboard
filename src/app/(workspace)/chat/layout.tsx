@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { ChatListPanel } from "@/components/chat-screen";
 import { ChatPanes } from "@/components/chat-list";
-import { ChatConversationSkeleton, ChatListSkeleton } from "@/components/chat-skeletons";
+import { ChatListSkeleton } from "@/components/chat-skeletons";
 import { requireCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
 
@@ -15,7 +15,7 @@ export default function ChatLayout({ children }: { children: ReactNode }) {
         </Suspense>
       }
     >
-      <Suspense fallback={<ChatConversationSkeleton />}>{children}</Suspense>
+      {children}
     </ChatPanes>
   );
 }

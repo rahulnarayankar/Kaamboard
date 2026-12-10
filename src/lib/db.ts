@@ -5,6 +5,7 @@ import { readEnv } from "@/lib/env";
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
   clientId?: typeof PrismaClient;
+  retiring?: Set<PrismaClient>;
 };
 
 export function createPrismaClient(connectionString = readEnv("DATABASE_URL")) {
@@ -26,17 +27,35 @@ function clientLooksFresh(client: PrismaClient) {
   );
 }
 
+function retireClient(client: PrismaClient) {
+  const retiring = (globalForPrisma.retiring ??= new Set());
+  if (retiring.has(client)) {
+    return;
+  }
+
+  retiring.add(client);
+  // Delay disconnect so in-flight requests (chat sync, dashboard) can finish.
+  setTimeout(() => {
+    void client.$disconnect().catch(() => undefined);
+    retiring.delete(client);
+  }, 10_000);
+}
+
 export function getPrisma() {
   const current = globalForPrisma.prisma;
 
-  if (!current || !clientLooksFresh(current) || globalForPrisma.clientId !== PrismaClient) {
-    globalForPrisma.prisma = createPrismaClient();
+  if (current && clientLooksFresh(current)) {
     globalForPrisma.clientId = PrismaClient;
-
-    if (current) {
-      void current.$disconnect().catch(() => undefined);
-    }
+    return current;
   }
 
-  return globalForPrisma.prisma!;
+  const next = createPrismaClient();
+  globalForPrisma.prisma = next;
+  globalForPrisma.clientId = PrismaClient;
+
+  if (current) {
+    retireClient(current);
+  }
+
+  return next;
 }

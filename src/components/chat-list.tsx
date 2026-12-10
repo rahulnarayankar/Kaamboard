@@ -1,10 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { ChatSettings } from "@/components/chat-settings";
+import { ChatConversationSkeleton } from "@/components/chat-skeletons";
 import { DialogCloseButton } from "@/components/dialog-close-button";
 import { inputClass, primaryButtonClass } from "@/components/screen";
 import { postJson } from "@/lib/post-json";
@@ -12,31 +23,90 @@ import { postJson } from "@/lib/post-json";
 type Person = { id: string; name: string; roomId: string | null; preview: string; image: string | null };
 type Room = { id: string; title: string; preview: string; image?: string | null };
 
+const ChatNavContext = createContext<(path: string | null) => void>(() => undefined);
+
+function isRoomPath(path: string) {
+  return /^\/chat\/[^/]+/.test(path);
+}
+
 export function ChatPanes({ list, children }: { list: ReactNode; children: ReactNode }) {
   const pathname = usePathname();
-  const open = /^\/chat\/[^/]+/.test(pathname);
+  const onRoom = isRoomPath(pathname);
+  const [pendingPath, setPendingPath] = useState<string | null>(null);
+  const [view, setView] = useState(children);
+  const lastRoomView = useRef<ReactNode>(null);
+  const switching = Boolean(pendingPath);
+
+  useLayoutEffect(() => {
+    if (pendingPath) {
+      // Wait until the new room has real content (Suspense uses null while loading).
+      if (pathname === pendingPath && onRoom && children != null) {
+        lastRoomView.current = children;
+        setView(children);
+        setPendingPath(null);
+        return;
+      }
+
+      if (lastRoomView.current) {
+        setView(lastRoomView.current);
+      }
+      return;
+    }
+
+    if (onRoom) {
+      if (children != null) {
+        lastRoomView.current = children;
+        setView(children);
+      }
+      return;
+    }
+
+    // /chat index with no pending room open
+    setView(children);
+  }, [children, pathname, onRoom, pendingPath]);
+
+  const shown = switching && lastRoomView.current ? lastRoomView.current : view;
+  const showPane = onRoom || switching || shown != null;
 
   return (
-    <div className="flex h-[calc(100dvh-7.5rem)] overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-sm sm:h-[calc(100dvh-4rem)]">
-      <aside className={`w-full shrink-0 border-r border-ink/10 lg:w-80 ${open ? "hidden lg:block" : "block"}`}>{list}</aside>
-      <section className={`min-w-0 flex-1 flex-col ${open ? "flex" : "hidden lg:flex"}`}>{children}</section>
-    </div>
+    <ChatNavContext.Provider value={setPendingPath}>
+      <div className="flex h-[calc(100dvh-7.5rem)] overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-sm sm:h-[calc(100dvh-4rem)]">
+        <aside className={`w-full shrink-0 border-r border-ink/10 lg:w-80 ${showPane ? "hidden lg:block" : "block"}`}>
+          {list}
+        </aside>
+        <section
+          className={`min-w-0 flex-1 flex-col bg-white transition-opacity duration-150 ${
+            showPane ? "flex" : "hidden lg:flex"
+          } ${switching ? "opacity-90" : ""}`}
+        >
+          {shown ?? (onRoom || switching ? <ChatConversationSkeleton /> : null)}
+        </section>
+      </div>
+    </ChatNavContext.Provider>
   );
 }
 
 export function ChatList({
-  people,
+  directs,
+  directory,
   teams,
   selfId,
   canCreateTeam = false,
 }: {
-  people: Person[];
+  directs: Person[];
+  directory: Person[];
   teams: Room[];
   selfId: string;
   canCreateTeam?: boolean;
 }) {
   const pathname = usePathname();
   const currentId = pathname.startsWith("/chat/") ? pathname.slice("/chat/".length) : "";
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const searching = needle.length > 0;
+  const results = searching
+    ? directory.filter((person) => person.name.toLowerCase().includes(needle)).slice(0, 20)
+    : [];
 
   return (
     <div className="flex h-full flex-col">
@@ -44,30 +114,69 @@ export function ChatList({
         <h2 className="text-base font-semibold text-ink">Chat</h2>
         <ChatSettings userId={selfId} />
       </div>
+      <div className="border-b border-ink/10 px-3 py-3">
+        <label className="sr-only" htmlFor="chat-people-search">
+          Search people
+        </label>
+        <input
+          id="chat-people-search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search people"
+          autoComplete="off"
+          className={`${inputClass} mt-0`}
+        />
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-2">
-        <Section title="People">
-          {people.length === 0 ? <p className="px-4 py-2 text-sm text-slate">No one else is in this workspace yet.</p> : null}
-          {people.map((person) =>
-            person.roomId ? (
-              <RoomLink
-                key={person.id}
-                room={{ id: person.roomId, title: person.name, preview: person.preview, image: person.image }}
-                current={person.roomId === currentId}
-              />
+        {searching ? (
+          <Section title="Results">
+            {results.length === 0 ? (
+              <p className="px-4 py-2 text-sm text-slate">No people match “{query.trim()}”.</p>
             ) : (
-              <PersonButton key={person.id} person={person} />
-            ),
-          )}
-        </Section>
-        <Section
-          title="Teams"
-          action={canCreateTeam ? <NewTeamButton people={people.map((person) => ({ id: person.id, name: person.name }))} /> : null}
-        >
-          {teams.length === 0 ? <p className="px-4 py-2 text-sm text-slate">You are not on a team yet.</p> : null}
-          {teams.map((room) => (
-            <RoomLink key={room.id} room={room} current={room.id === currentId} />
-          ))}
-        </Section>
+              results.map((person) =>
+                person.roomId ? (
+                  <RoomLink
+                    key={person.id}
+                    room={{ id: person.roomId, title: person.name, preview: person.preview, image: person.image }}
+                    current={person.roomId === currentId}
+                    onOpened={() => setQuery("")}
+                  />
+                ) : (
+                  <PersonButton key={person.id} person={person} onOpened={() => setQuery("")} />
+                ),
+              )
+            )}
+          </Section>
+        ) : (
+          <>
+            <Section title="People">
+              {directs.length === 0 ? (
+                <p className="px-4 py-2 text-sm text-slate">Search for someone to start a chat.</p>
+              ) : null}
+              {directs.map((person) => (
+                <RoomLink
+                  key={person.id}
+                  room={{ id: person.roomId!, title: person.name, preview: person.preview, image: person.image }}
+                  current={person.roomId === currentId}
+                />
+              ))}
+            </Section>
+            <Section
+              title="Teams"
+              action={
+                canCreateTeam ? (
+                  <NewTeamButton people={directory.map((person) => ({ id: person.id, name: person.name }))} />
+                ) : null
+              }
+            >
+              {teams.length === 0 ? <p className="px-4 py-2 text-sm text-slate">You are not on a team yet.</p> : null}
+              {teams.map((room) => (
+                <RoomLink key={room.id} room={room} current={room.id === currentId} />
+              ))}
+            </Section>
+          </>
+        )}
       </div>
     </div>
   );
@@ -190,27 +299,50 @@ function NewTeamButton({ people }: { people: { id: string; name: string }[] }) {
   );
 }
 
-function RoomLink({ room, current }: { room: Room; current: boolean }) {
+function RoomLink({ room, current, onOpened }: { room: Room; current: boolean; onOpened?: () => void }) {
+  const router = useRouter();
+  const setPendingPath = useContext(ChatNavContext);
+  const [isPending, startTransition] = useTransition();
+  const href = `/chat/${room.id}`;
+
   return (
     <li>
       <Link
-        href={`/chat/${room.id}`}
+        href={href}
+        prefetch
         aria-current={current ? "page" : undefined}
-        className={`flex items-center gap-3 px-4 py-2.5 ${current ? "bg-teal/10" : "hover:bg-canvas"}`}
+        aria-busy={isPending || undefined}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+            return;
+          }
+
+          event.preventDefault();
+          onOpened?.();
+          setPendingPath(href);
+          startTransition(() => {
+            router.push(href);
+          });
+        }}
+        className={`flex items-center gap-3 px-4 py-2.5 ${
+          current || isPending ? "bg-teal/10" : "hover:bg-canvas"
+        }`}
       >
         <Avatar name={room.title} image={room.image} />
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium text-ink">{room.title}</span>
-          <span className="block truncate text-xs text-slate">{room.preview}</span>
+          <span className="block truncate text-xs text-slate">{isPending ? "Opening…" : room.preview}</span>
         </span>
       </Link>
     </li>
   );
 }
 
-function PersonButton({ person }: { person: Person }) {
+function PersonButton({ person, onOpened }: { person: Person; onOpened?: () => void }) {
   const router = useRouter();
+  const setPendingPath = useContext(ChatNavContext);
   const [pending, setPending] = useState(false);
+  const [, startTransition] = useTransition();
 
   async function open() {
     setPending(true);
@@ -218,7 +350,13 @@ function PersonButton({ person }: { person: Person }) {
     setPending(false);
 
     if (result.ok) {
-      router.push(`/chat/${result.data.room.id}`);
+      const href = `/chat/${result.data.room.id}`;
+      onOpened?.();
+      setPendingPath(href);
+      startTransition(() => {
+        router.push(href);
+        router.refresh();
+      });
     }
   }
 

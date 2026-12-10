@@ -58,12 +58,25 @@ async function ensureRoom(
   db: PrismaClient,
   data: { key: string; kind: "WORKSPACE" | "TEAM" | "DIRECT"; workspaceId: string; teamId?: string },
 ) {
-  return db.chatRoom.upsert({
+  const existing = await db.chatRoom.findUnique({
     where: { key: data.key },
-    create: data,
-    update: {},
     select: { id: true },
   });
+  if (existing) {
+    return existing;
+  }
+
+  try {
+    return await db.chatRoom.create({
+      data,
+      select: { id: true },
+    });
+  } catch {
+    return db.chatRoom.findUniqueOrThrow({
+      where: { key: data.key },
+      select: { id: true },
+    });
+  }
 }
 
 export async function listChat(db: PrismaClient, actor: Actor) {
@@ -80,16 +93,28 @@ export async function listChat(db: PrismaClient, actor: Actor) {
     }),
   ]);
 
-  await Promise.all(
-    memberships.map((membership) =>
-      ensureRoom(db, {
-        key: `team:${membership.teamId}`,
-        kind: "TEAM",
-        workspaceId: actor.workspaceId,
-        teamId: membership.teamId,
-      }),
-    ),
-  );
+  const teamKeys = memberships.map((membership) => `team:${membership.teamId}`);
+  const existingRooms =
+    teamKeys.length === 0
+      ? []
+      : await db.chatRoom.findMany({
+          where: { key: { in: teamKeys } },
+          select: { key: true },
+        });
+  const existingKeys = new Set(existingRooms.map((room) => room.key));
+
+  for (const membership of memberships) {
+    const key = `team:${membership.teamId}`;
+    if (existingKeys.has(key)) {
+      continue;
+    }
+    await ensureRoom(db, {
+      key,
+      kind: "TEAM",
+      workspaceId: actor.workspaceId,
+      teamId: membership.teamId,
+    });
+  }
 
   const rooms = await db.chatRoom.findMany({
     where: {
