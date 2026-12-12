@@ -20,8 +20,15 @@ import { DialogCloseButton } from "@/components/dialog-close-button";
 import { inputClass, primaryButtonClass } from "@/components/screen";
 import { postJson } from "@/lib/post-json";
 
-type Person = { id: string; name: string; roomId: string | null; preview: string; image: string | null };
-type Room = { id: string; title: string; preview: string; image?: string | null };
+type Person = {
+  id: string;
+  name: string;
+  roomId: string | null;
+  preview: string;
+  image: string | null;
+  presenceStatus?: string | null;
+};
+type Room = { id: string; title: string; preview: string; image?: string | null; presence?: string | null };
 
 const ChatNavContext = createContext<(path: string | null) => void>(() => undefined);
 
@@ -138,7 +145,13 @@ export function ChatList({
                 person.roomId ? (
                   <RoomLink
                     key={person.id}
-                    room={{ id: person.roomId, title: person.name, preview: person.preview, image: person.image }}
+                    room={{
+                      id: person.roomId,
+                      title: person.name,
+                      preview: person.preview,
+                      image: person.image,
+                      presence: person.presenceStatus,
+                    }}
                     current={person.roomId === currentId}
                     onOpened={() => setQuery("")}
                   />
@@ -157,7 +170,13 @@ export function ChatList({
               {directs.map((person) => (
                 <RoomLink
                   key={person.id}
-                  room={{ id: person.roomId!, title: person.name, preview: person.preview, image: person.image }}
+                  room={{
+                    id: person.roomId!,
+                    title: person.name,
+                    preview: person.preview,
+                    image: person.image,
+                    presence: person.presenceStatus,
+                  }}
                   current={person.roomId === currentId}
                 />
               ))}
@@ -328,7 +347,7 @@ function RoomLink({ room, current, onOpened }: { room: Room; current: boolean; o
           current || isPending ? "bg-teal/10" : "hover:bg-canvas"
         }`}
       >
-        <Avatar name={room.title} image={room.image} />
+        <Avatar name={room.title} image={room.image} presence={room.presence} />
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium text-ink">{room.title}</span>
           <span className="block truncate text-xs text-slate">{isPending ? "Opening…" : room.preview}</span>
@@ -368,7 +387,7 @@ function PersonButton({ person, onOpened }: { person: Person; onOpened?: () => v
         disabled={pending}
         className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-canvas disabled:opacity-60"
       >
-        <Avatar name={person.name} image={person.image} />
+        <Avatar name={person.name} image={person.image} presence={person.presenceStatus} />
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium text-ink">{person.name}</span>
           <span className="block truncate text-xs text-slate">{pending ? "Opening…" : person.preview}</span>

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { AccountLoading } from "@/components/account-frame";
 import { Avatar } from "@/components/avatar";
+import { PresencePicker } from "@/components/presence-picker";
 import { cardClass } from "@/components/screen";
 import { requireCurrentUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
@@ -31,7 +32,7 @@ async function AccountPanel() {
       <p className="text-sm font-medium text-slate">Account</p>
       <section className={`${cardClass} mt-4 overflow-hidden`}>
         <div className="flex items-center gap-4 border-b border-slate/15 px-5 py-6 sm:px-8">
-          <Avatar name={user.name} image={profile?.image} size="lg" />
+          <Avatar name={user.name} image={profile?.image} size="lg" presence={profile?.presenceStatus} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-2xl font-semibold tracking-tight">{user.name}</h1>
@@ -39,6 +40,18 @@ async function AccountPanel() {
             </div>
             <p className="mt-1 truncate text-sm text-slate">{user.email}</p>
           </div>
+        </div>
+        <div className="border-b border-slate/15 px-5 py-5 sm:px-8">
+          <PresencePicker
+            value={profile.presenceStatus}
+            profile={{
+              jobTitle: profile.role,
+              phone: profile.phone,
+              extension: profile.extension,
+              managerId: profile.manager?.id ?? "",
+              messageTone: profile.messageTone || "chime",
+            }}
+          />
         </div>
         <dl>
           <Detail label="Email" value={user.email} />

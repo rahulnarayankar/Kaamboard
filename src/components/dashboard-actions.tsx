@@ -48,6 +48,7 @@ export function QuickActions({
           title="Create project"
           detail="A place for a team's work"
           tone="bg-emerald-100 text-emerald-700"
+          wash="from-emerald-50/80 to-white"
           icon={<FolderIcon />}
           onClick={() => setDialog("project")}
         />
@@ -55,6 +56,7 @@ export function QuickActions({
           title="Create task"
           detail="Add work to a project"
           tone="bg-sky-100 text-sky-700"
+          wash="from-sky-50/80 to-white"
           icon={<CheckIcon />}
           onClick={() => setDialog("task")}
         />
@@ -62,6 +64,7 @@ export function QuickActions({
           title="Invite people"
           detail="Bring someone into the workspace"
           tone="bg-fuchsia-100 text-fuchsia-700"
+          wash="from-fuchsia-50/70 to-white"
           icon={<PeopleIcon />}
           onClick={() => setDialog("invite")}
         />
@@ -69,6 +72,7 @@ export function QuickActions({
           title="New team"
           detail="Group people who work together"
           tone="bg-orange-100 text-orange-700"
+          wash="from-orange-50/80 to-white"
           icon={<TeamIcon />}
           onClick={() => setDialog("team")}
         />
@@ -105,12 +109,14 @@ function ActionCard({
   title,
   detail,
   tone,
+  wash,
   icon,
   onClick,
 }: {
   title: string;
   detail: string;
   tone: string;
+  wash: string;
   icon: ReactNode;
   onClick: () => void;
 }) {
@@ -118,9 +124,9 @@ function ActionCard({
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-3 rounded-2xl border border-ink/10 bg-white px-4 py-3 text-left shadow-sm transition hover:border-ink/20"
+      className={`flex items-center gap-3 rounded-2xl border border-ink/10 bg-gradient-to-br ${wash} px-4 py-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-ink/20 hover:shadow-md`}
     >
-      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}>{icon}</span>
+      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tone}`}>{icon}</span>
       <span className="min-w-0">
         <span className="block text-sm font-semibold text-ink">{title}</span>
         <span className="mt-0.5 block truncate text-xs text-slate">{detail}</span>

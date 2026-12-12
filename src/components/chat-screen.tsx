@@ -9,6 +9,7 @@ import type { Actor } from "@/lib/auth";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { AuthError } from "@/lib/errors";
 import { canCreateTeam } from "@/lib/permissions";
+import { presenceLabel, normalizePresence } from "@/lib/presence";
 
 export async function ChatListPanel({ db, actor }: { db: PrismaClient; actor: Actor }) {
   const listed = await listChat(db, actor);
@@ -20,6 +21,7 @@ export async function ChatListPanel({ db, actor }: { db: PrismaClient; actor: Ac
       roomId: room.id,
       preview: room.preview,
       image: room.image,
+      presenceStatus: room.peerPresence ?? "active",
     }));
   const directory = listed.people.map((person) => {
     const room = listed.rooms.find((item) => item.peerId === person.id);
@@ -30,6 +32,7 @@ export async function ChatListPanel({ db, actor }: { db: PrismaClient; actor: Ac
       roomId: room?.id ?? null,
       preview: room?.preview ?? "Start a chat",
       image: person.image,
+      presenceStatus: person.presenceStatus ?? "active",
     };
   });
 
@@ -79,7 +82,11 @@ export async function ChatConversation({
     select: { user: { select: { id: true, name: true } } },
     orderBy: { user: { name: "asc" } },
   });
-  const subtitle = thread.room.kind === "DIRECT" ? "" : thread.members.map((member) => member.name).join(", ");
+  const peerPresence = thread.room.kind === "DIRECT" ? normalizePresence(thread.room.peerPresence) : null;
+  const subtitle =
+    thread.room.kind === "DIRECT"
+      ? presenceLabel(peerPresence ?? "active")
+      : thread.members.map((member) => member.name).join(", ");
   const roomPeople =
     thread.members.length > 0
       ? thread.members.filter((member) => member.id !== actor.id)
@@ -90,7 +97,7 @@ export async function ChatConversation({
   return (
     <>
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-ink/10 px-4">
-        <Avatar name={thread.room.title} image={thread.room.image} />
+        <Avatar name={thread.room.title} image={thread.room.image} presence={peerPresence} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold text-ink">{thread.room.title}</h2>
           {subtitle ? <p className="truncate text-xs text-slate">{subtitle}</p> : null}

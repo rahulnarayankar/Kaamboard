@@ -179,9 +179,11 @@ describe("internal chat", () => {
       extension: "204",
       managerId: owner.id,
       messageTone: "ding",
+      presenceStatus: "active",
     });
     expect(saved.profile.manager?.name).toBe(owner.name);
     expect(saved.profile.role).toBe("Engineer");
+    expect(saved.profile.presenceStatus).toBe("active");
     const visible = await getPersonProfile(db, owner, grace.id);
     expect(visible.profile.phone).toBe("555-0100");
     expect(visible.profile.extension).toBe("204");
@@ -193,6 +195,7 @@ describe("internal chat", () => {
         extension: "204",
         managerId: grace.id,
         messageTone: "ding",
+        presenceStatus: "active",
       }),
     ).rejects.toMatchObject({ status: 400 });
 

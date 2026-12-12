@@ -2,9 +2,13 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 import { readEnv } from "@/lib/env";
 
+// Bump when User/model fields change so hot reload replaces a stale client.
+const prismaSchemaVersion = 2;
+
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
   clientId?: typeof PrismaClient;
+  schemaVersion?: number;
   retiring?: Set<PrismaClient>;
 };
 
@@ -43,15 +47,17 @@ function retireClient(client: PrismaClient) {
 
 export function getPrisma() {
   const current = globalForPrisma.prisma;
+  const sameClient = globalForPrisma.clientId === PrismaClient;
+  const sameSchema = globalForPrisma.schemaVersion === prismaSchemaVersion;
 
-  if (current && clientLooksFresh(current)) {
-    globalForPrisma.clientId = PrismaClient;
+  if (current && clientLooksFresh(current) && sameClient && sameSchema) {
     return current;
   }
 
   const next = createPrismaClient();
   globalForPrisma.prisma = next;
   globalForPrisma.clientId = PrismaClient;
+  globalForPrisma.schemaVersion = prismaSchemaVersion;
 
   if (current) {
     retireClient(current);

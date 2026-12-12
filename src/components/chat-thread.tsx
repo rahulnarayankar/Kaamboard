@@ -285,7 +285,6 @@ export function ChatThread({
                       </button>
                     ) : null}
                   </div>
-                  <p className="mt-1 text-[11px] text-slate">{formatWhen(message.createdAt)}</p>
                 </div>
               </article>
             );
@@ -403,21 +402,33 @@ function MessageBody({
   mine: boolean;
   onVote: (pollId: string, optionId: string) => void;
 }) {
+  const stamp = (
+    <p className={`mt-1.5 text-right text-[10px] tabular-nums ${mine ? "text-white/70" : "text-slate"}`}>
+      {formatWhen(message.createdAt)}
+    </p>
+  );
+
   if (message.kind === "IMAGE" && message.image) {
     return (
-      <img
-        src={`/api/chat/images/${message.image.id}`}
-        alt=""
-        className="max-h-64 max-w-full rounded-2xl border border-ink/10 object-contain"
-      />
+      <div
+        className={`overflow-hidden rounded-2xl border p-1.5 shadow-[0_0_18px_rgba(13,148,136,0.22)] ${
+          mine ? "rounded-br-md border-teal/45 bg-teal/5" : "rounded-bl-md border-teal/30 bg-white"
+        }`}
+      >
+        <img src={`/api/chat/images/${message.image.id}`} alt="" className="max-h-64 max-w-full rounded-xl object-contain" />
+        <div className="px-2 pb-0.5">{stamp}</div>
+      </div>
     );
   }
 
   if (message.kind === "CODE") {
     return (
-      <div className="overflow-hidden rounded-2xl bg-ink text-white">
+      <div className="overflow-hidden rounded-2xl border border-teal/30 bg-ink text-white shadow-[0_0_18px_rgba(13,148,136,0.22)]">
         <p className="border-b border-white/10 px-3 py-1 text-[11px] text-white/70">{message.language || "Plain"}</p>
         <pre className="overflow-x-auto px-3 py-2 text-sm leading-6 whitespace-pre-wrap">{message.body}</pre>
+        <div className="px-3 pb-2">
+          <p className="text-right text-[10px] text-white/60 tabular-nums">{formatWhen(message.createdAt)}</p>
+        </div>
       </div>
     );
   }
@@ -426,7 +437,11 @@ function MessageBody({
     const total = message.poll.options.reduce((sum, option) => sum + option.votes, 0);
 
     return (
-      <div className={`w-64 rounded-2xl px-3 py-3 ${mine ? "bg-teal text-white" : "bg-canvas text-ink"}`}>
+      <div
+        className={`w-64 rounded-2xl border px-3 py-3 shadow-[0_0_18px_rgba(13,148,136,0.22)] ${
+          mine ? "border-teal/40 bg-teal text-white" : "border-teal/25 bg-canvas text-ink"
+        }`}
+      >
         <p className="text-sm font-medium">{message.body}</p>
         <ul className="mt-2 grid gap-2">
           {message.poll.options.map((option) => {
@@ -441,7 +456,7 @@ function MessageBody({
                 >
                   <span className="flex items-center justify-between gap-2">
                     <span>{option.label}</span>
-                    <span className="text-xs text-slate">
+                    <span className={`text-xs ${mine && !option.mine ? "text-white/70" : "text-slate"}`}>
                       {option.votes} · {share}%
                     </span>
                   </span>
@@ -450,13 +465,19 @@ function MessageBody({
             );
           })}
         </ul>
+        {stamp}
       </div>
     );
   }
 
   return (
-    <div className={`rounded-2xl px-3 py-2 text-sm leading-6 whitespace-pre-wrap ${mine ? "rounded-br-md bg-teal text-white" : "rounded-bl-md bg-canvas text-ink"}`}>
+    <div
+      className={`rounded-2xl border px-3 py-2 text-sm leading-6 whitespace-pre-wrap shadow-[0_0_18px_rgba(13,148,136,0.25)] ${
+        mine ? "rounded-br-md border-teal/45 bg-teal text-white" : "rounded-bl-md border-teal/30 bg-white text-ink"
+      }`}
+    >
       {message.body}
+      {stamp}
     </div>
   );
 }
@@ -566,9 +587,14 @@ function TrashIcon() {
 
 function SendIcon() {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M4 12h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M13 6.5 18.5 12 13 17.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M21 4 10.5 14.5M21 4l-7 16-2.5-7.5L4 10l17-6Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

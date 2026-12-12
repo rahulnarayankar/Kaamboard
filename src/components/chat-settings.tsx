@@ -6,6 +6,7 @@ import { Avatar } from "@/components/avatar";
 import { DialogCloseButton } from "@/components/dialog-close-button";
 import { inputClass, primaryButtonClass } from "@/components/screen";
 import { messageToneChoices, playMessageTone } from "@/lib/message-tone";
+import { presenceChoices, presenceLabel, type PresenceStatus } from "@/lib/presence";
 import { sendJson } from "@/lib/post-json";
 
 type Person = { id: string; name: string };
@@ -20,6 +21,7 @@ type Profile = {
   manager: { id: string; name: string } | null;
   image: string | null;
   messageTone: string;
+  presenceStatus: PresenceStatus | string;
   mine: boolean;
 };
 
@@ -30,6 +32,7 @@ export function ChatSettings({ userId, others = [] }: { userId: string | null; o
   const [selfProfile, setSelfProfile] = useState<Profile | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [tone, setTone] = useState("chime");
+  const [presence, setPresence] = useState<PresenceStatus>("active");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -63,6 +66,11 @@ export function ChatSettings({ userId, others = [] }: { userId: string | null; o
     setSelfProfile(selfData.profile);
     setPeople(selfData.people ?? []);
     setTone(selfData.profile.messageTone || "chime");
+    setPresence(
+      selfData.profile.presenceStatus === "inactive" || selfData.profile.presenceStatus === "away"
+        ? selfData.profile.presenceStatus
+        : "active",
+    );
 
     if (!userId) {
       return;
@@ -114,6 +122,7 @@ export function ChatSettings({ userId, others = [] }: { userId: string | null; o
       extension: editingSelf ? form.get("extension") : selfProfile.extension,
       managerId: editingSelf ? form.get("managerId") : (selfProfile.manager?.id ?? ""),
       messageTone: tone,
+      presenceStatus: presence,
     });
 
     setPending(false);
@@ -172,7 +181,7 @@ export function ChatSettings({ userId, others = [] }: { userId: string | null; o
             onSubmit={save}
           >
             <header className="relative flex items-center gap-4 border-b border-ink/10 bg-canvas px-6 py-4 pr-14">
-              {profile ? <Avatar name={profile.name} image={profile.image} size="lg" /> : null}
+              {profile ? <Avatar name={profile.name} image={profile.image} size="lg" presence={profile.presenceStatus} /> : null}
               <div className="min-w-0">
                 <p className="text-xs font-medium tracking-wide text-slate uppercase">
                   {profile?.mine ? "Your profile" : userId || profile ? "Profile" : "People"}
@@ -181,7 +190,15 @@ export function ChatSettings({ userId, others = [] }: { userId: string | null; o
                   {profile?.name ?? (userId ? "Loading profile…" : "People in this chat")}
                 </h2>
                 <p className="truncate text-sm text-slate">
-                  {profile ? profile.role || "Role not set" : userId ? "\u00a0" : "Choose a person to view their profile."}
+                  {profile
+                    ? `${profile.role || "Role not set"} · ${presenceLabel(
+                        profile.presenceStatus === "inactive" || profile.presenceStatus === "away"
+                          ? profile.presenceStatus
+                          : "active",
+                      )}`
+                    : userId
+                      ? "\u00a0"
+                      : "Choose a person to view their profile."}
                 </p>
                 {profile?.mine ? (
                   <label className="mt-1 inline-flex cursor-pointer text-sm font-medium text-teal">
@@ -239,26 +256,68 @@ export function ChatSettings({ userId, others = [] }: { userId: string | null; o
                 <p className="text-sm text-slate">Loading profile…</p>
               )}
               {profile?.mine ? (
-                <fieldset className="mt-6">
-                  <legend className="text-sm font-medium text-ink">Notification tone</legend>
-                  <p className="mt-1 text-sm text-slate">Played when a new message arrives.</p>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    {messageToneChoices.map((choice) => (
-                      <div
-                        key={choice.id}
-                        className={`flex items-center justify-between rounded-xl border px-3 py-2 ${tone === choice.id ? "border-teal bg-teal/10" : "border-ink/10"}`}
-                      >
-                        <label className="flex flex-1 items-center gap-2 text-sm">
-                          <input type="radio" name="messageTone" value={choice.id} checked={tone === choice.id} onChange={() => setTone(choice.id)} />
-                          {choice.label}
+                <>
+                  <fieldset className="mt-6">
+                    <legend className="text-sm font-medium text-ink">Availability</legend>
+                    <p className="mt-1 text-sm text-slate">Shown next to your name in chat.</p>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                      {presenceChoices.map((choice) => (
+                        <label
+                          key={choice.id}
+                          className={`cursor-pointer rounded-xl border px-3 py-2.5 ${
+                            presence === choice.id ? "border-teal bg-teal/10" : "border-ink/10"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="presenceStatus"
+                            value={choice.id}
+                            checked={presence === choice.id}
+                            onChange={() => setPresence(choice.id)}
+                            className="sr-only"
+                          />
+                          <span className="flex items-start gap-2">
+                            <span className="flex h-5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
+                              <span
+                                className={`h-2.5 w-2.5 rounded-full ${
+                                  choice.id === "active"
+                                    ? "bg-emerald-500"
+                                    : choice.id === "away"
+                                      ? "bg-amber-400"
+                                      : "bg-slate-400"
+                                }`}
+                              />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-sm font-semibold leading-5 text-ink">{choice.label}</span>
+                              <span className="mt-1 block text-xs text-slate">{choice.detail}</span>
+                            </span>
+                          </span>
                         </label>
-                        <button type="button" className="text-sm font-medium text-teal" onClick={() => playMessageTone(choice.id)}>
-                          Play
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </fieldset>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <fieldset className="mt-6">
+                    <legend className="text-sm font-medium text-ink">Notification tone</legend>
+                    <p className="mt-1 text-sm text-slate">Played when a new message arrives.</p>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      {messageToneChoices.map((choice) => (
+                        <div
+                          key={choice.id}
+                          className={`flex items-center justify-between rounded-xl border px-3 py-2 ${tone === choice.id ? "border-teal bg-teal/10" : "border-ink/10"}`}
+                        >
+                          <label className="flex flex-1 items-center gap-2 text-sm">
+                            <input type="radio" name="messageTone" value={choice.id} checked={tone === choice.id} onChange={() => setTone(choice.id)} />
+                            {choice.label}
+                          </label>
+                          <button type="button" className="text-sm font-medium text-teal" onClick={() => playMessageTone(choice.id)}>
+                            Play
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </fieldset>
+                </>
               ) : null}
               {error ? (
                 <p role="alert" className="mt-3 text-sm text-red-700">
@@ -287,6 +346,14 @@ function ProfileFields({ profile, people }: { profile: Profile; people: Person[]
   if (!profile.mine) {
     return (
       <dl className="overflow-hidden rounded-xl border border-ink/10">
+        <Detail
+          label="Availability"
+          value={presenceLabel(
+            profile.presenceStatus === "inactive" || profile.presenceStatus === "away"
+              ? profile.presenceStatus
+              : "active",
+          )}
+        />
         <Detail label="Project manager" value={profile.manager?.name || "Not set"} />
         <Detail label="Email" value={profile.email} />
         <Detail label="Phone number" value={profile.phone || "Not set"} />

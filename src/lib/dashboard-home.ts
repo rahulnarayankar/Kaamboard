@@ -11,33 +11,40 @@ const memberProjects = (actor: Actor) => ({
   members: { some: { userId: actor.id } },
 });
 
-function dueLabel(dueAt: Date | null) {
+function dueInfo(dueAt: Date | null) {
   if (!dueAt) {
-    return "No due date";
+    return { due: "No due date", dueKind: "none" as const };
   }
 
   const day = dueAt.toISOString().slice(0, 10);
   const today = new Date().toISOString().slice(0, 10);
 
   if (day < today) {
-    return `Overdue · ${formatDay(day)}`;
+    return { due: `Overdue · ${formatDay(day)}`, dueKind: "overdue" as const };
   }
 
   if (day === today) {
-    return "Due today";
+    return { due: "Due today", dueKind: "today" as const };
   }
 
-  return `Due ${formatDay(day)}`;
+  return { due: `Due ${formatDay(day)}`, dueKind: "later" as const };
 }
 
 export async function loadDashboardHome(db: PrismaClient, actor: Actor, tasks: string | undefined) {
   const mode = tasks === "updated" || tasks === "open" ? tasks : "mine";
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
   const openIssue = {
     project: memberProjects(actor),
     status: { category: { not: "DONE" as const } },
     ...(mode === "open" ? {} : { assigneeId: actor.id }),
   };
-  const [issues, projects, activities, people, counts] = await Promise.all([
+  const assignedOpen = {
+    project: memberProjects(actor),
+    status: { category: { not: "DONE" as const } },
+    assigneeId: actor.id,
+  };
+  const [issues, projects, activities, people, counts, assignedCount, overdueCount, openCount] = await Promise.all([
     db.issue.findMany({
       where: openIssue,
       include: { project: { select: { id: true, name: true, key: true } } },
@@ -77,6 +84,11 @@ export async function loadDashboardHome(db: PrismaClient, actor: Actor, tasks: s
       where: { project: memberProjects(actor), status: { category: { not: "DONE" } } },
       _count: { _all: true },
     }),
+    db.issue.count({ where: assignedOpen }),
+    db.issue.count({ where: { ...assignedOpen, dueAt: { lt: todayStart } } }),
+    db.issue.count({
+      where: { project: memberProjects(actor), status: { category: { not: "DONE" } } },
+    }),
   ]);
   const openByProject = new Map(counts.map((row) => [row.projectId, row._count._all]));
 
@@ -84,15 +96,26 @@ export async function loadDashboardHome(db: PrismaClient, actor: Actor, tasks: s
     mode,
     canCreateProject: canCreateProject(actor.role),
     canInvite: canInvite(actor.role),
-    tasks: issues.map((issue) => ({
-      id: issue.id,
-      number: issue.number,
-      title: issue.title,
-      projectId: issue.project.id,
-      projectKey: issue.project.key,
-      projectName: issue.project.name,
-      due: dueLabel(issue.dueAt),
-    })),
+    summary: {
+      assigned: assignedCount,
+      overdue: overdueCount,
+      open: openCount,
+      projects: projects.length,
+    },
+    tasks: issues.map((issue) => {
+      const info = dueInfo(issue.dueAt);
+
+      return {
+        id: issue.id,
+        number: issue.number,
+        title: issue.title,
+        projectId: issue.project.id,
+        projectKey: issue.project.key,
+        projectName: issue.project.name,
+        due: info.due,
+        dueKind: info.dueKind,
+      };
+    }),
     projects: projects.map((project) => ({
       id: project.id,
       name: project.name,

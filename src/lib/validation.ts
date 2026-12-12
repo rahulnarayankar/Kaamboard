@@ -259,6 +259,7 @@ export const chatVoteSchema = z.object({
 });
 
 export const messageTones = ["none", "chime", "ding", "pop"] as const;
+export const presenceStatuses = ["active", "inactive", "away"] as const;
 
 export const profileSchema = z.object({
   jobTitle: z.string().trim().max(80, "Role is too long."),
@@ -274,6 +275,7 @@ export const profileSchema = z.object({
     .refine((value) => value === "" || /^[0-9]{1,8}$/.test(value), "Enter an extension number."),
   managerId: z.string().trim(),
   messageTone: z.enum(messageTones),
+  presenceStatus: z.enum(presenceStatuses),
 });
 
 export const addChatMembersSchema = z.object({

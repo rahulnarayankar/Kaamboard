@@ -21,6 +21,7 @@ const profileSelect = {
   extension: true,
   avatarKey: true,
   messageTone: true,
+  presenceStatus: true,
   manager: { select: { id: true, name: true } },
 } as const;
 
@@ -71,6 +72,7 @@ export async function updateOwnProfile(db: PrismaClient, actor: Actor, input: Pr
       phone: input.phone,
       extension: input.extension,
       messageTone: input.messageTone,
+      presenceStatus: input.presenceStatus,
       managerId: input.managerId || null,
     },
   });
@@ -165,6 +167,7 @@ function toProfile(
     extension: string;
     avatarKey: string;
     messageTone: string;
+    presenceStatus: string;
     manager: { id: string; name: string } | null;
   },
   actorId: string,
@@ -179,6 +182,7 @@ function toProfile(
     manager: user.manager,
     image: avatarPath(user.id, user.avatarKey),
     messageTone: user.id === actorId ? user.messageTone : "",
+    presenceStatus: user.presenceStatus === "inactive" || user.presenceStatus === "away" ? user.presenceStatus : "active",
     mine: user.id === actorId,
   };
 }

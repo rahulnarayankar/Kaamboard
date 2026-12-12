@@ -22,6 +22,7 @@ model User {
   extension            String          @default("")
   avatarKey            String          @default("")
   messageTone          String          @default("chime")
+  presenceStatus       String          @default("active")
   managerId            String?
   manager              User?           @relation("ReportsTo", fields: [managerId], references: [id], onDelete: SetNull)
   reports              User[]          @relation("ReportsTo")

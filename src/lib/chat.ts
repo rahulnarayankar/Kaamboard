@@ -88,7 +88,7 @@ export async function listChat(db: PrismaClient, actor: Actor) {
     }),
     db.membership.findMany({
       where: { workspaceId: actor.workspaceId, userId: { not: actor.id } },
-      select: { user: { select: { id: true, name: true, avatarKey: true } } },
+      select: { user: { select: { id: true, name: true, avatarKey: true, presenceStatus: true } } },
       orderBy: { user: { name: "asc" } },
     }),
   ]);
@@ -144,6 +144,7 @@ export async function listChat(db: PrismaClient, actor: Actor) {
       id: person.user.id,
       name: person.user.name,
       image: avatarPath(person.user.id, person.user.avatarKey),
+      presenceStatus: person.user.presenceStatus,
     })),
   };
 }
@@ -495,17 +496,26 @@ async function namesForDirects(db: PrismaClient, rooms: { kind: string; key: str
   ];
 
   if (ids.length === 0) {
-    return new Map<string, { name: string; image: string | null }>();
+    return new Map<string, { name: string; image: string | null; presenceStatus: string }>();
   }
 
   const users = await db.user.findMany({
     where: { id: { in: ids } },
-    select: { id: true, name: true, avatarKey: true },
+    select: { id: true, name: true, avatarKey: true, presenceStatus: true },
   });
-  return new Map(users.map((user) => [user.id, { name: user.name, image: avatarPath(user.id, user.avatarKey) }]));
+  return new Map(
+    users.map((user) => [
+      user.id,
+      { name: user.name, image: avatarPath(user.id, user.avatarKey), presenceStatus: user.presenceStatus },
+    ]),
+  );
 }
 
-function toRoom(room: RoomRecord, actor: Actor, names: Map<string, { name: string; image: string | null }>) {
+function toRoom(
+  room: RoomRecord,
+  actor: Actor,
+  names: Map<string, { name: string; image: string | null; presenceStatus: string }>,
+) {
   const latest = room.messages[0];
   const otherId = directIds(room.key).find((id) => id !== actor.id) ?? "";
   const person = names.get(otherId);
@@ -525,6 +535,7 @@ function toRoom(room: RoomRecord, actor: Actor, names: Map<string, { name: strin
     initials: initials(title),
     image: room.kind === "DIRECT" ? (person?.image ?? null) : null,
     peerId: room.kind === "DIRECT" ? otherId : null,
+    peerPresence: room.kind === "DIRECT" ? (person?.presenceStatus ?? "active") : null,
     preview: latest ? `${latest.author.name}: ${previewText(latest)}`.slice(0, 120) : "No messages yet",
     updatedAt: room.updatedAt.toISOString(),
   };
