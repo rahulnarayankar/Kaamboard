@@ -6,12 +6,13 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json prisma7.config.ts ./
+COPY prisma ./prisma
 RUN npm ci
 
 COPY . .
 ENV DATABASE_URL=postgresql://work:work@db:5432/kaamboard
-RUN npx prisma generate && npm run build \
+RUN npm run build \
   && mkdir -p /app/data/uploads \
   && chown -R node:node /app
 
