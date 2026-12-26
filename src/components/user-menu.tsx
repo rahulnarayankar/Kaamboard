@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { postJson } from "@/lib/post-json";
 
-export function UserMenu({ name, email }: { name: string; email: string }) {
+export function UserMenu({ name, email, compact = false }: { name: string; email: string; compact?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const menuId = useId();
@@ -60,17 +60,20 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
     <div ref={root} className="relative">
       <button
         type="button"
-        className="flex h-14 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-ink/5"
+        className={`flex h-14 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-ink/5 ${
+          compact ? "md:justify-center md:px-0" : ""
+        }`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
         aria-label={`Account menu for ${name}`}
+        title={compact ? name : undefined}
         onClick={() => setOpen((current) => !current)}
       >
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-semibold text-white">
           {short}
         </span>
-        <span className="min-w-0">
+        <span className={`min-w-0 ${compact ? "md:hidden" : ""}`}>
           <span className="block truncate text-sm font-semibold text-ink">{name}</span>
           <span className="block truncate text-xs text-slate">{email}</span>
         </span>
@@ -79,7 +82,9 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
         <div
           id={menuId}
           role="menu"
-          className="absolute bottom-full left-0 z-30 mb-2 w-full rounded-xl border border-ink/10 bg-white p-2 text-ink shadow-lg"
+          className={`absolute bottom-full z-30 mb-2 rounded-xl border border-ink/10 bg-white p-2 text-ink shadow-lg ${
+            compact ? "left-0 w-56 md:bottom-0 md:left-full md:mb-0 md:ml-2" : "left-0 w-full"
+          }`}
         >
           <div className="flex items-center gap-3 px-2 py-2">
             <span
